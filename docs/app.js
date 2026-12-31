@@ -97,14 +97,20 @@ function renderTasks() {
 }
 
 // ---------- vanor ----------
-const cell = (x, d) => (!x.logs[d] ? '' : x.logs[d] >= x.target ? 'on' : 'part')
+const cell = (x, d) => (x.kind === 'avoid' && x.logs[d] === 0 ? 'miss' : !x.logs[d] ? '' : x.logs[d] >= x.target ? 'on' : 'part')
 const CELL = { on: 'klart', part: 'påbörjat', '': 'inte gjort' }
-const AVOID = { on: 'klarade det', '': 'inte ibockat' }
+const AVOID = { on: 'klarade det', miss: 'missade', '': 'inte ibockat' }
 const say = (x, c) => (x.kind === 'avoid' ? AVOID : CELL)[c]
 async function log(x, date, value) {
   if (x.kind === 'gym') gymDate = value ? date : null
-  if (!await act('log', x.id, date, value) || x.kind !== 'avoid' || !value) return
+  await act('log', x.id, date, value)
+}
+async function cycle(x, date) {
+  if (!await act('cycleAvoid', x.id, date)) return
   const now = S.habits.find(y => y.id === x.id), { last } = milestone(now.streak)
+  if (cell(now, date) === 'miss') return toast('Markerad som missad. Tryck en gång till för att ta bort.')
+  if (cell(now, date) === '') return toast('Markeringen är borttagen.')
+  $('toast').hidden = true
   if (last > milestone(x.streak).last) toast(`${last} dagar i rad. Starkt jobbat!`)
 }
 /** Avstå: hur långt det är till nästa milstolpe. */
@@ -130,8 +136,10 @@ function streakText(x) {
 }
 function habitRow(x) {
   const t = S.today, v = x.logs[t] ?? 0, simple = x.kind !== 'do' || (x.target === 1 && !x.unit)
-  const control = simple
-      ? h('button', { class: 'check', role: 'checkbox', 'aria-checked': v ? 'true' : 'false', 'aria-label': x.kind === 'avoid' ? `${x.name}: klarade det i dag` : `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, v ? 0 : 1) })
+  const control = x.kind === 'avoid'
+    ? h('button', { class: `check ${cell(x, t)}`, 'aria-label': `${x.name} i dag: ${say(x, cell(x, t))}. Tryck en gång för klarat, två för missat.`, 'data-k': `h${x.id}`, onclick: () => cycle(x, t) })
+    : simple
+      ? h('button', { class: 'check', role: 'checkbox', 'aria-checked': v ? 'true' : 'false', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, v ? 0 : 1) })
       : h('div', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: v || null, placeholder: '0', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`,
         onchange: e => log(x, t, Number(e.target.value) || 0) }), h('span', { class: 'muted' }, `av ${nf(x.target)} ${x.unit}`))
   return h('div', { class: 'habit' },
@@ -139,8 +147,8 @@ function habitRow(x) {
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
       const d = add(t, i - 6 - back * 7), c = cell(x, d)
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
-        onclick: () => log(x, d, c === 'on' ? 0 : x.target) },
-      day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : String(parse(d).getDate())))
+        onclick: () => (x.kind === 'avoid' ? cycle(x, d) : log(x, d, c === 'on' ? 0 : x.target)) },
+      day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : c === 'miss' ? '✕' : String(parse(d).getDate())))
     })), x.kind === 'avoid' && milestoneRow(x), x.kind === 'gym' && gymRow(x))
 }
 function renderHabits() {

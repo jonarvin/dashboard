@@ -109,6 +109,14 @@ export const actions = {
     else delete h.logs[date]
     if (!v && h.types) delete h.types[date]
   },
+  /** Avstå: tom -> klarat (1) -> missat (0) -> tom. Läser det sparade värdet, så snabba dubbeltryck räknas rätt. */
+  cycleAvoid(d, today, id, date) {
+    const h = find(d.habits, id)
+    if (h.kind !== 'avoid' || !isDate(date) || date > today) throw new Error('Datumet är ogiltigt.')
+    if (h.logs[date] === undefined) h.logs[date] = 1
+    else if (h.logs[date]) h.logs[date] = 0
+    else delete h.logs[date]
+  },
   /** Slår av eller på en träningstyp för en gymdag. */
   gymType(d, today, id, date, type) {
     const h = find(d.habits, id)

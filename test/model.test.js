@@ -106,3 +106,14 @@ test('gymlogg: typer per dag, följer med bocken och syns bland passen', () => {
   assert.equal(view(d, T).gymTypes[T], undefined)
   assert.throws(() => a.gymType(d, T, 1, T, 'Annat'))
 })
+
+test('avstå: ett tryck klarat, två missat, tre tomt', () => {
+  const d = empty(T), tap = date => a.cycleAvoid(d, T, 3, date)
+  a.addHabit(d, T, { name: 'X', kind: 'avoid', start_date: '2026-12-28' })
+  tap(T); assert.deepEqual(avoid(d, T), [4, 4])
+  tap(T); assert.deepEqual([d.habits[2].logs[T], ...avoid(d, T)], [0, 0, 3]) // missat i dag bryter direkt
+  tap(T); assert.deepEqual([T in d.habits[2].logs, ...avoid(d, T)], [false, 3, 3])
+  tap('2026-12-29'); assert.deepEqual(avoid(d, T), [1, 1]) // redan klarad dag blir missad
+  assert.throws(() => tap('2027-01-01'))
+  assert.throws(() => a.cycleAvoid(d, T, 1, T))
+})

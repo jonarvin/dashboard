@@ -33,13 +33,16 @@ export function nextDue(due, repeat, today, anchor = Number(due.slice(8))) {
   return next
 }
 
-/** habit: {target, per_week}; logs: Map(datum -> värde) */
+/** habit: {kind, target, per_week}; logs: Map(datum -> värde) */
 export function habitStats(habit, logs, today) {
   const done = [...logs].filter(([d, v]) => v >= habit.target && d <= today).map(([d]) => d).sort()
   const days = new Set(done)
   const monday = weekStart(today)
   const thisWeek = done.filter(d => d >= monday).length
-  if (habit.per_week >= 7) return { ...runs(days, today, 1), streakUnit: 'dagar', thisWeek }
+  const all = runs(days, today, 1)
+  // En dag som markerats som missad bryter sviten direkt, även i dag
+  if (habit.kind === 'avoid' && logs.get(today) === 0) all.streak = 0
+  if (habit.per_week >= 7) return { ...all, streakUnit: 'dagar', thisWeek }
   const perWeek = new Map()
   for (const d of done) perWeek.set(weekStart(d), (perWeek.get(weekStart(d)) ?? 0) + 1)
   const weeks = new Set([...perWeek].filter(([, n]) => n >= habit.per_week).map(([w]) => w))
