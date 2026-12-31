@@ -1,4 +1,4 @@
-@font-face{font-family:Hanken;src:url(/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Hanken;src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:light dark;
   --plane:light-dark(#e4e4e0,#0f0f0e);--surface:light-dark(#fff,#191919);--field:light-dark(#ffe600,#1a1a19);
   --ink:light-dark(#191919,#efefef);--ink2:light-dark(#5c5c5a,#a6a6a4);--line:light-dark(#dcdcd8,#343432);--axis:light-dark(#c2c2c2,#474747);
@@ -49,7 +49,6 @@ form{display:grid;gap:14px}
 .error{color:var(--danger)}.error:empty{display:none}
 .muted{color:var(--ink2);font-size:14px}
 .empty{padding-block:20px;color:var(--ink2);max-width:50ch}
-#login{max-width:360px;margin:18vh auto 0;padding:16px}
 #quick{grid-template-columns:auto auto 1fr;margin-block:16px 8px;gap:8px}
 #quick-title{grid-column:1/-1}
 #quick button{justify-self:end}

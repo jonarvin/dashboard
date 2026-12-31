@@ -3,23 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>Min dashboard</title>
+<meta http-equiv="content-security-policy" content="default-src 'self'; connect-src 'self' https://health.googleapis.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffe600" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon-512.png"><link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="stylesheet" href="/style.css">
-<script type="module" src="/app.js"></script>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-512.png"><link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
 </head>
 <body>
-<form id="login" hidden>
-  <h1>Min dashboard</h1>
-  <label>Lösenord <input id="login-password" type="password" autocomplete="current-password" required></label>
-  <button class="primary">Logga in</button>
-  <p class="error" role="alert"></p>
-</form>
-
-<div id="main" hidden>
+<div id="main">
   <header>
     <h1 id="date"></h1>
     <nav aria-label="Sidor">
@@ -35,7 +30,7 @@
         <form id="quick">
           <input id="quick-title" aria-label="Ny uppgift" placeholder="Lägg till något att göra" maxlength="300" required autocomplete="off">
           <input id="quick-date" type="date" aria-label="Datum">
-          <input id="quick-time" type="time" aria-label="Påminn klockan">
+          <input id="quick-time" type="time" aria-label="Klockslag">
           <button class="primary">Lägg till</button>
         </form>
         <div id="tasks"></div>
@@ -59,19 +54,28 @@
 
     <section id="sida-installningar" class="split">
       <div class="panel">
+        <h2>Säkerhetskopia</h2>
+        <p class="status">Allt sparas bara i den här webbläsaren. Mobil och dator har alltså varsin data. Spara en kopia då och då, eller för att flytta allt till en annan enhet.</p>
+        <div class="buttons"><button id="backup" class="primary">Spara kopia</button></div>
+        <details><summary>Läs in en kopia</summary>
+          <p>Ersätter allt som finns på den här enheten.</p>
+          <label>Säkerhetskopia <input id="restore" type="file" accept=".json,application/json"></label>
+        </details>
+      </div>
+      <div class="panel">
         <h2>Google Health</h2>
         <p id="google-status" class="status"></p>
         <div class="buttons">
-          <button id="google-connect" class="primary" hidden>Anslut</button>
+          <button id="google-sync" class="primary" hidden>Synka Fitbit</button>
           <button id="google-off" hidden>Koppla från</button>
         </div>
         <details id="google-setup">
-          <summary>Klient-id och hemlighet</summary>
-          <p>Skapas en gång i Google Cloud. README beskriver stegen. Ange den här adressen som redirect-URI:</p>
-          <p><code id="google-redirect"></code></p>
+          <summary>Klient-id</summary>
+          <p>Skapas en gång i Google Cloud. README beskriver stegen. Ange de här adresserna där:</p>
+          <p>JavaScript-ursprung<br><code id="google-origin"></code></p>
+          <p>Redirect-URI<br><code id="google-redirect"></code></p>
           <form id="google-form">
-            <label>Klient-id <input id="google-id" required autocomplete="off"></label>
-            <label>Klienthemlighet <input id="google-secret" type="password" required autocomplete="off"></label>
+            <label>Klient-id <input id="google-id" required autocomplete="off" placeholder="….apps.googleusercontent.com"></label>
             <button class="primary">Spara och anslut</button>
           </form>
         </details>
@@ -79,31 +83,7 @@
       <div class="panel">
         <h2>openGym</h2>
         <p id="opengym-status" class="status"></p>
-        <div class="buttons"><button id="opengym-off" hidden>Koppla från</button></div>
-        <details id="opengym-setup">
-          <summary>Anslut till din openGym-server</summary>
-          <p>Skapa nyckeln i openGym under Inställningar, Integrations, API tokens. Ge den See på Workouts och Body weight.</p>
-          <form id="opengym-form">
-            <label>Adress <input id="opengym-url" type="url" placeholder="https://gym.example.com" required></label>
-            <label>API-nyckel <input id="opengym-token" type="password" placeholder="ogt_…" required autocomplete="off"></label>
-            <button class="primary">Anslut</button>
-          </form>
-        </details>
-        <details>
-          <summary>Importera en fil i stället</summary>
-          <p>För dig som kör openGym bara i telefonen. Exportera allt som JSON i appen och välj filen här. En ny import ersätter den förra.</p>
-          <label>JSON-export <input id="opengym-file" type="file" accept=".json,application/json"></label>
-        </details>
-      </div>
-      <div class="panel">
-        <h2>Påminnelser</h2>
-        <p id="push-status" class="status"></p>
-        <div class="buttons"><button id="push-on" class="primary" hidden>Slå på här</button><button id="push-off" hidden>Stäng av här</button><button id="push-test" hidden>Skicka test</button></div>
-      </div>
-      <div class="panel">
-        <h2>Övrigt</h2>
-        <form id="goal-form" class="inline"><label>Träningsmål, pass per vecka <input id="goal" type="number" min="1" max="14" required></label><button>Spara</button></form>
-        <div class="buttons"><button id="sync">Synka nu</button><button id="logout" hidden>Logga ut överallt</button></div>
+        <label>JSON-export från appen <input id="opengym-file" type="file" accept=".json,application/json"></label>
       </div>
     </section>
   </main>
@@ -113,7 +93,7 @@
   <form id="task-form">
     <h2 id="task-heading">Ändra uppgift</h2>
     <label>Titel <input id="task-title" maxlength="300" required></label>
-    <div class="row"><label>Datum <input id="task-date" type="date"></label><label>Påminn klockan <input id="task-time" type="time"></label></div>
+    <div class="row"><label>Datum <input id="task-date" type="date"></label><label>Klockslag <input id="task-time" type="time"></label></div>
     <label>Upprepa <select id="task-repeat"><option value="">Aldrig</option><option value="daily">Varje dag</option><option value="weekdays">Vardagar</option><option value="weekly">Varje vecka</option><option value="monthly">Varje månad</option></select></label>
     <label>Anteckning <textarea id="task-notes" rows="3" maxlength="5000"></textarea></label>
     <p class="error" role="alert"></p>
@@ -128,11 +108,12 @@
     <fieldset><legend>Vad vill du?</legend>
       <label class="radio"><input type="radio" name="kind" value="do" id="habit-do" checked> Göra något</label>
       <label class="radio"><input type="radio" name="kind" value="avoid" id="habit-avoid"> Avstå från något</label>
+      <label class="radio"><input type="radio" name="kind" value="gym" id="habit-gym"> Gymma</label>
     </fieldset>
     <div id="do-fields">
       <div class="row"><label>Mål per dag <input id="habit-target" type="number" min="0.1" step="any" value="1" required></label><label>Enhet <input id="habit-unit" maxlength="20" placeholder="min, sidor …"></label></div>
-      <div class="row"><label>Dagar per vecka <input id="habit-week" type="number" min="1" max="7" value="7" required></label><label>Påminn klockan <input id="habit-remind" type="time"></label></div>
     </div>
+    <div id="week-fields"><label>Dagar per vecka <input id="habit-week" type="number" min="1" max="7" value="7" required></label></div>
     <div id="avoid-fields" hidden><label>Räkna dagar från <input id="habit-start" type="date"></label></div>
     <p class="error" role="alert"></p>
     <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="habit-archive">Arkivera</button><button type="button" id="habit-delete" class="danger">Ta bort</button></div>

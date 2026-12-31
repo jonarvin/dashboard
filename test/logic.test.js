@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { exerciseSeries, habitStats, mergeWorkouts, nextDue, normalizeWorkout, weekStart } from '../server/logic.js'
+import { exerciseSeries, habitStats, mergeWorkouts, nextDue, normalizeWorkout, weekStart } from '../docs/logic.js'
 
 test('återkommande uppgifter', () => {
   assert.equal(nextDue('2026-12-22', 'daily', '2026-12-22'), '2026-12-23')

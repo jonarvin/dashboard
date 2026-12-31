@@ -1,4 +1,8 @@
 import { chart, h } from './chart.js'
+import { actions, parseBackup, view } from './model.js'
+import { fetchNames, parseExport, storeExport } from './opengym.js'
+import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
+import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
 let S = null, exercise = null, toastTimer
@@ -14,16 +18,6 @@ const nf = (v, max = 1) => v.toLocaleString('sv-SE', { maximumFractionDigits: ma
 const hm = m => `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-async function api(method, path, body) {
-  let res
-  try {
-    res = await fetch(path, { method, headers: { 'x-dashboard': '1' }, body: body && (body instanceof Blob ? body : JSON.stringify(body)) })
-  } catch { throw new Error('Ingen kontakt med servern.') }
-  const data = await res.json().catch(() => ({}))
-  if (res.status === 401 && path !== '/api/login') { $('main').hidden = true; $('login').hidden = false }
-  if (!res.ok) throw new Error(data.error || 'Något gick fel.')
-  return data
-}
 function toast(message, undo) {
   const [span, button] = $('toast').children
   span.textContent = message
@@ -33,22 +27,21 @@ function toast(message, undo) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { $('toast').hidden = true }, undo ? 8000 : 5000)
 }
-/** Kör en ändring och ritar om. Fel visas där de hör hemma. */
-async function act(method, path, body, { error, button } = {}) {
-  if (button) button.disabled = true
+/** Kör en ändring ur model.js och ritar om. Fel visas där de hör hemma. */
+async function act(name, ...args) {
+  const error = args.at(-1) instanceof Element ? args.pop() : null
   if (error) error.textContent = ''
   try {
-    const r = await api(method, path, body)
+    await update(doc => { actions[name](doc, today(), ...args) })
     await load()
-    return r
+    return true
   } catch (e) {
     if (error) error.textContent = e.message; else { toast(e.message); if (S) render() }
-  } finally { if (button) button.disabled = false }
+    return false
+  }
 }
 async function load() {
-  S = await api('GET', '/api/state')
-  $('login').hidden = true
-  $('main').hidden = false
+  S = view(await read(), today())
   render()
 }
 function render() {
@@ -61,37 +54,42 @@ function render() {
 function renderHeader() {
   $('date').textContent = long(S.today)
   const fig = (label, value, note) => h('div', { class: 'fig' }, h('b', {}, value), h('small', {}, label), note)
-  const H = S.health, n = S.workouts.filter(w => w.date >= monday(S.today)).length
+  const H = S.health
   const latest = m => Object.keys(H[m] ?? {}).at(-1)
   const out = []
-  if (S.google.connected || Object.keys(H).some(k => k !== 'weight')) {
+  if (Object.keys(H).some(k => k !== 'weight')) {
     const sleep = H.sleep?.[S.today], rhr = latest('rhr'), steps = H.steps?.[S.today]
     out.push(fig('steg i dag', steps == null ? '–' : nf(steps)),
       fig('sömn i natt', sleep == null ? '–' : hm(sleep)),
       fig(rhr && rhr !== S.today ? `vilopuls ${short(rhr)}` : 'vilopuls', rhr ? `${H.rhr[rhr]}` : '–'))
   } else out.push(h('p', { class: 'cta' }, 'Steg, sömn och vilopuls visas här när du har ', h('a', { href: '#installningar' }, 'anslutit Google Health'), '.'))
-  out.push(fig('pass den här veckan', `${n} av ${S.weeklyGoal}`,
-    h('div', { class: 'week', 'aria-hidden': 'true' }, Array.from({ length: S.weeklyGoal }, (_, i) => h('i', { class: i < n && 'on' })))))
+  if (S.gym) {
+    const { thisWeek: n, per_week: goal } = S.gym
+    out.push(fig('gympass den här veckan', `${n} av ${goal}`,
+      h('div', { class: 'week', 'aria-hidden': 'true' }, Array.from({ length: goal }, (_, i) => h('i', { class: i < n && 'on' })))))
+  }
   $('figures').replaceChildren(...out)
 }
 
 const REPEAT = { daily: 'varje dag', weekdays: 'vardagar', weekly: 'varje vecka', monthly: 'varje månad' }
 function renderTasks() {
   const t = S.today, open = S.tasks.filter(x => !x.done_at)
+  const clock = new Date().toTimeString().slice(0, 5)
+  const late = x => x.due_date && (x.due_date < t || (x.due_date === t && x.due_time && x.due_time <= clock))
   const groups = [
-    ['Försenat', open.filter(x => x.due_date && x.due_date < t)], ['I dag', open.filter(x => x.due_date === t)],
+    ['Försenat', open.filter(late)], ['I dag', open.filter(x => x.due_date === t && !late(x))],
     ['Kommande', open.filter(x => x.due_date > t)], ['Utan datum', open.filter(x => !x.due_date)],
   ]
   const row = x => {
     const when = x.due_date && (x.due_date === t ? '' : x.due_date === add(t, 1) ? 'i morgon' : day(x.due_date, { weekday: 'short', day: 'numeric', month: 'short' }))
     const meta = [[when, x.due_time].filter(Boolean).join(' '), REPEAT[x.repeat], x.notes].filter(Boolean).join(' · ')
     return h('div', { class: x.done_at ? 'task done' : 'task' },
-      h('button', { class: 'check', role: 'checkbox', 'aria-checked': x.done_at ? 'true' : 'false', 'aria-label': x.title, 'data-k': `t${x.id}`, onclick: () => act('POST', `/api/tasks/${x.id}/done`, { done: !x.done_at }) }),
+      h('button', { class: 'check', role: 'checkbox', 'aria-checked': x.done_at ? 'true' : 'false', 'aria-label': x.title, 'data-k': `t${x.id}`, onclick: () => act('toggleTask', x.id, !x.done_at) }),
       h('button', { class: 'open', disabled: !!x.done_at, onclick: () => openTask(x) }, x.title, meta && h('small', {}, meta)))
   }
   const done = S.tasks.filter(x => x.done_at).sort((a, b) => b.done_at - a.done_at)
   $('tasks').replaceChildren(
-    ...(open.length ? [] : [h('p', { class: 'empty' }, 'Inget att göra just nu. Sätt en tid på en uppgift så får du en påminnelse.')]),
+    ...(open.length ? [] : [h('p', { class: 'empty' }, 'Inget att göra just nu.')]),
     ...groups.filter(([, l]) => l.length).flatMap(([name, l]) => [h('h3', { class: name === 'Försenat' && 'late' }, name), ...l.map(row)]),
     ...(done.length ? [h('details', { id: 'done', open: $('done')?.open }, h('summary', {}, `Klart senaste veckan (${done.length})`), done.map(row))] : []))
 }
@@ -103,7 +101,7 @@ const cell = (x, d) => {
 }
 const CELL = { none: 'före start', slip: 'återfall', on: 'klart', part: 'påbörjat', '': 'inte gjort' }
 const say = (x, c) => (x.kind === 'avoid' && c === 'on' ? 'höll' : CELL[c])
-const log = (x, date, value) => act('POST', `/api/habits/${x.id}/log`, { date, value })
+const log = (x, date, value) => act('log', x.id, date, value)
 async function slip(x, d) {
   const had = !!x.logs[d]
   await log(x, d, had ? 0 : 1)
@@ -117,7 +115,7 @@ function streakText(x) {
   return [goal, run].filter(Boolean).join(' · ') || 'Börja i dag'
 }
 function habitRow(x) {
-  const t = S.today, v = x.logs[t] ?? 0, simple = x.target === 1 && !x.unit
+  const t = S.today, v = x.logs[t] ?? 0, simple = x.kind === 'gym' || (x.target === 1 && !x.unit)
   const control = x.kind === 'avoid'
     ? h('button', { 'data-k': `h${x.id}`, onclick: () => slip(x, t) }, v ? 'Ångra återfall' : 'Återfall i dag')
     : simple
@@ -159,13 +157,13 @@ function renderTraining() {
   const per = weeks.map(w => S.workouts.filter(x => monday(x.date) === w))
   const label = w => `Veckan från ${short(w)}`
   const out = []
-  if (S.workouts.length) {
-    out.push(panel('Pass per vecka', chart(weeks.map((w, i) => ({ label: label(w), tick: short(w), value: per[i].length })),
-      { name: 'Pass', fmt: v => plural(v, 'pass', 'pass'), axis: v => nf(v), goal: S.weeklyGoal, goalLabel: `Mål ${S.weeklyGoal}` })))
+  if (S.gymDays.length) {
+    out.push(panel('Gympass per vecka', chart(weeks.map((w, i) => ({ label: label(w), tick: short(w), value: S.gymDays.filter(d => monday(d) === w).length })),
+      { name: 'Pass', fmt: v => plural(v, 'pass', 'pass'), axis: v => nf(v), goal: S.gym?.per_week, goalLabel: `Mål ${S.gym?.per_week}` })))
     const vol = per.map(l => l.reduce((n, x) => n + x.volume, 0))
     if (vol.some(Boolean)) out.push(panel('Lyft volym per vecka', chart(weeks.map((w, i) => ({ label: label(w), tick: short(w), value: vol[i] })),
       { name: 'Volym', fmt: v => `${nf(v / 1000)} ton`, axis: v => `${nf(v / 1000)} t` })))
-  } else out.push(panel('Träning', h('p', { class: 'empty' }, 'Här syns passen och hur styrkan utvecklas. ', h('a', { href: '#installningar' }, 'Anslut openGym eller Google Health'), ' för att komma igång.'), 'wide'))
+  } else out.push(panel('Gym', h('p', { class: 'empty' }, 'Bocka av gymmet på sidan I dag så växer statistiken här. Vill du se vikter och 1RM, ', h('a', { href: '#installningar' }, 'importera från openGym'), '.'), 'wide'))
 
   if (S.exercises.length) {
     const x = S.exercises.find(e => e.id === exercise) ?? S.exercises[0]
@@ -207,32 +205,15 @@ function renderTraining() {
 }
 
 // ---------- inställningar ----------
-async function subscription() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null
-  return (await navigator.serviceWorker.ready).pushManager.getSubscription()
-}
-async function renderSettings() {
-  const status = (x, off) => (x.error ? x.error : !x.connected ? off : x.at ? `Ansluten. Synkad ${new Date(x.at).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'Ansluten. Hämtar data …')
-  const g = S.google, o = S.opengym
-  $('google-status').textContent = status(g, 'Inte ansluten. Hämtar steg, sömn, puls, vikt och aktiviteter från din Fitbit.')
+const when = ms => new Date(ms).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })
+function renderSettings() {
+  const g = S.google
+  $('google-status').textContent = g.error || (g.at ? `Synkad ${when(g.at)}. Google kan be dig logga in igen när du synkar.` : 'Hämtar steg, sömn, puls, vikt och aktiviteter från din Fitbit.')
   $('google-status').classList.toggle('error', !!g.error)
-  $('google-connect').hidden = !g.configured || (g.connected && !g.error)
-  $('google-connect').textContent = g.connected ? 'Anslut igen' : 'Anslut'
-  $('google-off').hidden = !g.connected
-  $('google-redirect').textContent = g.redirectUri
-  $('opengym-status').textContent = status(o, S.workouts.some(w => w.source === 'opengym') ? 'Visar pass från en importerad fil.' : 'Inte ansluten. Hämtar pass, övningar och kroppsvikt.')
-  $('opengym-status').classList.toggle('error', !!o.error)
-  $('opengym-off').hidden = !o.connected
-  if (document.activeElement !== $('goal')) $('goal').value = S.weeklyGoal
-  $('logout').hidden = !S.hasLogin
-
-  const ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches
-  const supported = window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window
-  const sub = supported ? await subscription() : null
-  $('push-status').textContent = supported ? (sub ? 'På för den här enheten.' : Notification.permission === 'denied' ? 'Blockerade i webbläsaren. Tillåt notiser för sidan och försök igen.' : 'Av för den här enheten. Slå på för att få notiser när en uppgift eller vana är dags.')
-    : ios ? 'Lägg först till sidan på hemskärmen via Dela, och öppna den därifrån.' : 'Notiser kräver https, eller att du öppnar sidan på localhost.'
-  $('push-on').hidden = !supported || !!sub
-  $('push-off').hidden = $('push-test').hidden = !sub
+  $('google-sync').hidden = $('google-off').hidden = !g.clientId
+  $('google-origin').textContent = location.origin
+  $('google-redirect').textContent = redirectUri()
+  $('opengym-status').textContent = S.opengymAt ? `Importerad ${when(S.opengymAt)}. En ny import ersätter den förra.` : 'Exportera allt som JSON i openGym och välj filen här. Passen bockar av din gymvana av sig själva.'
 }
 
 // ---------- dialoger ----------
@@ -243,13 +224,14 @@ function openTask(x) {
   $('task-form').querySelector('.error').textContent = ''
   $('task-dialog').showModal()
 }
-function kindFields() { $('do-fields').hidden = $('habit-avoid').checked; $('avoid-fields').hidden = !$('habit-avoid').checked }
+const kind = () => document.querySelector('[name=kind]:checked').value
+function kindFields() { $('do-fields').hidden = kind() !== 'do'; $('week-fields').hidden = kind() === 'avoid'; $('avoid-fields').hidden = kind() !== 'avoid' }
 function openHabit(x = null) {
   editing = x
   $('habit-heading').textContent = x ? 'Ändra vana' : 'Ny vana'
   $('habit-name').value = x?.name ?? ''
-  $(x?.kind === 'avoid' ? 'habit-avoid' : 'habit-do').checked = true
-  for (const [id, v] of [['target', x?.target ?? 1], ['unit', x?.unit], ['week', x?.per_week ?? 7], ['remind', x?.remind_at], ['start', x?.start_date ?? S.today]]) $(`habit-${id}`).value = v ?? ''
+  $(`habit-${x?.kind ?? 'do'}`).checked = true
+  for (const [id, v] of [['target', x?.target ?? 1], ['unit', x?.unit], ['week', x?.per_week ?? 7], ['start', x?.start_date ?? S.today]]) $(`habit-${id}`).value = v ?? ''
   $('habit-start').max = S.today
   $('habit-archive').hidden = $('habit-delete').hidden = !x
   $('habit-archive').textContent = x?.archived ? 'Återställ' : 'Arkivera'
@@ -258,72 +240,88 @@ function openHabit(x = null) {
   $('habit-dialog').showModal()
 }
 const on = (id, type, fn) => $(id).addEventListener(type, fn)
-const submit = (id, fn) => on(id, 'submit', e => { e.preventDefault(); fn(e.submitter, e.target.querySelector('.error')) })
+const submit = (id, fn) => on(id, 'submit', e => { e.preventDefault(); fn(e.target.querySelector('.error')) })
 
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close())
 for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', kindFields)
 on('new-habit', 'click', () => openHabit())
-submit('login', async (button, error) => {
-  if (await act('POST', '/api/login', { password: $('login-password').value }, { button, error })) $('login-password').value = ''
+submit('quick', async () => {
+  if (await act('addTask', { title: $('quick-title').value, due_date: $('quick-date').value, due_time: $('quick-time').value })) { $('quick').reset(); $('quick-title').focus() }
 })
-submit('quick', async button => {
-  if (await act('POST', '/api/tasks', { title: $('quick-title').value, due_date: $('quick-date').value, due_time: $('quick-time').value }, { button })) { $('quick').reset(); $('quick-title').focus() }
-})
-submit('task-form', async (button, error) => {
+submit('task-form', async error => {
   const v = k => $(`task-${k}`).value
-  if (await act('PUT', `/api/tasks/${editing.id}`, { title: v('title'), due_date: v('date'), due_time: v('time'), repeat: v('repeat'), notes: v('notes') }, { button, error })) $('task-dialog').close()
+  if (await act('editTask', editing.id, { title: v('title'), due_date: v('date'), due_time: v('time'), repeat: v('repeat'), notes: v('notes') }, error)) $('task-dialog').close()
 })
 on('task-delete', 'click', async () => {
-  const x = editing
-  if (!confirm(`Ta bort "${x.title}"?`)) return
-  if (await act('DELETE', `/api/tasks/${x.id}`)) $('task-dialog').close()
+  if (confirm(`Ta bort "${editing.title}"?`) && await act('deleteTask', editing.id)) $('task-dialog').close()
 })
-submit('habit-form', async (button, error) => {
-  const v = k => $(`habit-${k}`).value, avoid = $('habit-avoid').checked
-  const body = avoid ? { name: v('name'), kind: 'avoid', start_date: v('start') }
-    : { name: v('name'), kind: 'do', target: v('target'), unit: v('unit'), per_week: v('week'), remind_at: v('remind'), start_date: editing?.start_date }
-  if (await act(editing ? 'PUT' : 'POST', editing ? `/api/habits/${editing.id}` : '/api/habits', body, { button, error })) $('habit-dialog').close()
+submit('habit-form', async error => {
+  const v = k => $(`habit-${k}`).value, k = kind()
+  const body = { name: v('name'), kind: k, target: v('target'), unit: v('unit'), per_week: v('week'), start_date: k === 'avoid' ? v('start') : editing?.start_date }
+  if (await (editing ? act('editHabit', editing.id, body, error) : act('addHabit', body, error))) $('habit-dialog').close()
 })
-on('habit-archive', 'click', async () => { if (await act('POST', `/api/habits/${editing.id}/archive`, { archived: !editing.archived })) $('habit-dialog').close() })
+on('habit-archive', 'click', async () => { if (await act('archiveHabit', editing.id, !editing.archived)) $('habit-dialog').close() })
 on('habit-delete', 'click', async () => {
-  if (!confirm(`Ta bort "${editing.name}" och all historik? Arkivera i stället om du vill behålla den.`)) return
-  if (await act('DELETE', `/api/habits/${editing.id}`)) $('habit-dialog').close()
+  if (confirm(`Ta bort "${editing.name}" och all historik? Arkivera i stället om du vill behålla den.`) && await act('deleteHabit', editing.id)) $('habit-dialog').close()
 })
 
-const go = async p => { try { location.href = (await p).url } catch (e) { toast(e.message) } }
-submit('google-form', () => go(api('PUT', '/api/google/client', { id: $('google-id').value, secret: $('google-secret').value })))
-on('google-connect', 'click', () => go(api('POST', '/api/google/connect')))
-on('google-off', 'click', () => { if (confirm('Koppla från Google Health? Hämtad hälsodata tas bort härifrån.')) act('DELETE', '/api/google') })
-submit('opengym-form', async button => {
-  if (await act('PUT', '/api/opengym', { url: $('opengym-url').value, token: $('opengym-token').value }, { button })) { $('opengym-form').reset(); $('opengym-setup').open = false; toast('openGym är anslutet.') }
+// Byt till giltiga värden i dolda fält, annars stoppar webbläsaren formuläret utan att säga varför
+for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', () => { if (kind() !== 'do') $('habit-target').value = 1; if (!editing) $('habit-week').value = kind() === 'gym' ? 3 : 7 })
+
+async function syncGoogle() {
+  const token = currentToken()
+  if (!token) return startLogin(S.google.clientId)
+  $('google-sync').disabled = true
+  try {
+    const apply = await fetchGoogle(token, S.google.synced, today())
+    await update(doc => { apply(doc) })
+    await load()
+    if (!S.google.error) toast('Fitbit-datan är uppdaterad.')
+  } catch (e) { toast(e.message) } finally { $('google-sync').disabled = false }
+}
+submit('google-form', async () => {
+  const id = $('google-id').value.trim()
+  await update(doc => { doc.google.clientId = id })
+  startLogin(id)
 })
-on('opengym-off', 'click', () => { if (confirm('Koppla från openGym? Pass som redan hämtats ligger kvar.')) act('DELETE', '/api/opengym') })
-on('opengym-file', 'change', async e => {
-  const file = e.target.files[0]
-  if (!file) return
-  const r = await act('POST', '/api/opengym/import', file)
-  if (r) toast(`${plural(r.count, 'pass', 'pass')} importerade.`)
+on('google-sync', 'click', syncGoogle)
+on('google-off', 'click', async () => {
+  if (!confirm('Koppla från Google Health? Hämtad hälsodata tas bort härifrån.')) return
+  forgetToken()
+  await update(doc => { doc.google = { clientId: '', at: null, error: null, synced: null }; doc.health.google = {}; doc.workouts.google = [] })
+  await load()
+})
+
+async function names() {
+  const found = await fetchNames(await read())
+  if (Object.keys(found).length) { await update(doc => { Object.assign(doc.names, found) }); await load() }
+}
+const file = (id, fn) => on(id, 'change', async e => {
+  const f = e.target.files[0]
+  if (!f) return
+  try { await fn(await f.text()) } catch (err) { toast(err.message) }
   e.target.value = ''
 })
-submit('goal-form', async button => { if (await act('PUT', '/api/settings', { weeklyGoal: $('goal').value }, { button })) toast('Sparat.') })
-on('sync', 'click', async e => { if (await act('POST', '/api/sync', undefined, { button: e.target })) toast(S.google.error || S.opengym.error || 'Klart.') })
-on('logout', 'click', () => api('POST', '/api/logout').then(() => location.reload(), e => toast(e.message)))
-
-on('push-on', 'click', async () => {
-  try {
-    if (await Notification.requestPermission() !== 'granted') return renderSettings()
-    const reg = await navigator.serviceWorker.ready
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: S.push.key })
-    await api('POST', '/api/push', { subscription: sub })
-  } catch (e) { toast(`Det gick inte att slå på notiser: ${e.message}`) }
-  renderSettings()
+file('opengym-file', async text => {
+  const state = parseExport(text)
+  let n
+  await update(doc => { n = storeExport(doc, state) })
+  await load()
+  toast(`${n} pass importerade.`)
+  await names()
 })
-on('push-off', 'click', async () => {
-  const sub = await subscription()
-  if (sub) { await api('POST', '/api/push/off', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe() }
-  renderSettings()
+file('restore', async text => {
+  const doc = parseBackup(text)
+  if (!confirm('Ersätta allt på den här enheten med kopian?')) return
+  await update(() => ({ replace: doc }))
+  await load()
+  toast('Kopian är inläst.')
 })
-on('push-test', 'click', () => api('POST', '/api/push/test').then(r => toast(r.sent ? 'Skickad.' : 'Notisen kunde inte levereras. Se serverns logg.'), e => toast(e.message)))
+on('backup', 'click', async () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(await read())], { type: 'application/json' }))
+  h('a', { href: url, download: `dashboard-${today()}.json` }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 60e3)
+})
 
 // ---------- navigering och start ----------
 function route() {
@@ -332,13 +330,18 @@ function route() {
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   scrollTo(0, 0)
 }
+const login = finishLogin()
 addEventListener('hashchange', route)
 route()
 const refresh = () => {
   // Rita inte om mitt i en inmatning
-  if (!document.hidden && !$('main').hidden && !document.activeElement?.closest?.('#habits-today input, dialog')) load().catch(() => {})
+  if (!document.hidden && !document.activeElement?.closest?.('#habits-today input, dialog')) load().catch(() => {})
 }
 document.addEventListener('visibilitychange', refresh)
-setInterval(refresh, 5 * 60_000)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
-load().catch(e => { if ($('login').hidden) toast(e.message) })
+// Nytt dygn, och uppgifter vars klockslag passerat. Öppnade pass och tabeller på andra sidor lämnas i fred.
+setInterval(() => { if (!$('sida-idag').hidden || S?.today !== today()) refresh() }, 60_000)
+navigator.storage?.persist?.()
+load().then(() => {
+  if (login?.error) toast(login.error); else if (login) syncGoogle()
+  names()
+}, () => toast('Webbläsaren tillåter inte att data sparas här. Privat läge kan vara orsaken.'))
