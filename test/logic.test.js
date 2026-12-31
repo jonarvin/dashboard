@@ -31,14 +31,6 @@ test('veckomål räknas i veckor', () => {
   assert.equal(weekStart('2026-12-20'), '2026-12-14')
 })
 
-test('avstå: räknar från start eller senaste återfall', () => {
-  const h = { kind: 'avoid', start_date: '2026-12-01' }
-  assert.equal(habitStats(h, new Map(), T).streak, 21)
-  const s = habitStats(h, logs('2026-12-15'), T)
-  assert.equal(s.streak, 7); assert.equal(s.best, 14)
-  assert.equal(habitStats(h, logs(T), T).streak, 0)
-})
-
 const raw = {
   id: 'w1', d: '2026-12-20', start: 1e12, end: 1e12 + 36e5, name: 'Push', prs: ['0025'],
   entries: [{ id: '0025', sets: [

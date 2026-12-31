@@ -61,6 +61,28 @@ test('import: ny ersätter, fel fil avvisas', () => {
 test('säkerhetskopia går runt och skräp avvisas', () => {
   const d = empty(T)
   a.log(d, T, 1, T, 1)
-  assert.deepEqual(parseBackup(JSON.stringify(d)), d)
+  assert.deepEqual(parseBackup(JSON.stringify(d), T), d)
   for (const bad of ['x', 'null', '{}', JSON.stringify(gymExport)]) assert.throws(() => parseBackup(bad), /säkerhetskopia/)
+})
+
+const avoid = (d, today) => { const h = view(d, today).habits.find(x => x.kind === 'avoid'); return [h.streak, h.best] }
+test('avstå: varje klarad dag bockas i', () => {
+  const d = empty(T)
+  a.addHabit(d, T, { name: 'X', kind: 'avoid', start_date: '2026-12-28' })
+  assert.deepEqual(avoid(d, T), [3, 3]) // 28, 29, 30; i dag bockas i för hand
+  a.log(d, T, 3, T, 1)
+  assert.deepEqual(avoid(d, T), [4, 4])
+  assert.deepEqual(avoid(d, '2027-01-01'), [4, 4]) // väntar på dagens bock
+  assert.deepEqual(avoid(d, '2027-01-02'), [0, 4]) // en dag utan bock bryter
+  a.log(d, '2027-01-02', 3, '2027-01-01', 1) // går att bocka i efteråt
+  assert.deepEqual(avoid(d, '2027-01-02'), [5, 5])
+})
+
+test('data från förra versionen: återfall blir obockade dagar', () => {
+  const old = { ...empty(T), v: 1 }
+  old.habits.push({ id: 3, name: 'X', kind: 'avoid', target: 1, unit: '', per_week: 7, start_date: '2026-12-25', archived: false, logs: { '2026-12-28': 1 } })
+  const d = parseBackup(JSON.stringify(old), T)
+  assert.deepEqual(Object.keys(d.habits[2].logs), ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-29', '2026-12-30'])
+  assert.deepEqual(avoid(d, T), [2, 3])
+  assert.deepEqual(parseBackup(JSON.stringify(d), '2027-01-05'), d) // konverteras bara en gång
 })

@@ -33,15 +33,8 @@ export function nextDue(due, repeat, today, anchor = Number(due.slice(8))) {
   return next
 }
 
-/** habit: {kind, target, per_week, start_date}; logs: Map(datum -> värde) */
+/** habit: {target, per_week}; logs: Map(datum -> värde) */
 export function habitStats(habit, logs, today) {
-  if (habit.kind === 'avoid') {
-    const slips = [...logs].filter(([d, v]) => v > 0 && d >= habit.start_date && d <= today).map(([d]) => d).sort()
-    const marks = [habit.start_date, ...slips, today]
-    let best = 0
-    for (let i = 1; i < marks.length; i++) best = Math.max(best, diffDays(marks[i - 1], marks[i]))
-    return { streak: Math.max(0, diffDays(slips.at(-1) ?? habit.start_date, today)), best, streakUnit: 'dagar', slips: slips.length }
-  }
   const done = [...logs].filter(([d, v]) => v >= habit.target && d <= today).map(([d]) => d).sort()
   const days = new Set(done)
   const monday = weekStart(today)

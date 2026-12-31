@@ -95,40 +95,30 @@ function renderTasks() {
 }
 
 // ---------- vanor ----------
-const cell = (x, d) => {
-  if (x.kind === 'avoid') return d < x.start_date ? 'none' : x.logs[d] ? 'slip' : 'on'
-  return !x.logs[d] ? '' : x.logs[d] >= x.target ? 'on' : 'part'
-}
-const CELL = { none: 'före start', slip: 'återfall', on: 'klart', part: 'påbörjat', '': 'inte gjort' }
-const say = (x, c) => (x.kind === 'avoid' && c === 'on' ? 'höll' : CELL[c])
+const cell = (x, d) => (!x.logs[d] ? '' : x.logs[d] >= x.target ? 'on' : 'part')
+const CELL = { on: 'klart', part: 'påbörjat', '': 'inte gjort' }
+const AVOID = { on: 'klarade det', '': 'inte ibockat' }
+const say = (x, c) => (x.kind === 'avoid' ? AVOID : CELL)[c]
 const log = (x, date, value) => act('log', x.id, date, value)
-async function slip(x, d) {
-  const had = !!x.logs[d]
-  await log(x, d, had ? 0 : 1)
-  toast(had ? 'Återfallet är borttaget.' : 'Noterat. Räkningen börjar om, men din längsta svit står kvar.', () => log(x, d, had ? 1 : 0))
-}
 function streakText(x) {
   const unit = n => (x.streakUnit === 'veckor' ? plural(n, 'vecka', 'veckor') : plural(n, 'dag', 'dagar'))
-  if (x.kind === 'avoid') return `${unit(x.streak)} i rad${x.best > x.streak ? `, längst ${x.best}` : ''}`
   const goal = x.per_week < 7 ? `${x.thisWeek} av ${x.per_week} den här veckan` : ''
   const run = x.streak ? `${unit(x.streak)} i rad${x.best > x.streak ? `, längst ${x.best}` : ''}` : x.best ? `Längst ${unit(x.best)}` : ''
   return [goal, run].filter(Boolean).join(' · ') || 'Börja i dag'
 }
 function habitRow(x) {
-  const t = S.today, v = x.logs[t] ?? 0, simple = x.kind === 'gym' || (x.target === 1 && !x.unit)
-  const control = x.kind === 'avoid'
-    ? h('button', { 'data-k': `h${x.id}`, onclick: () => slip(x, t) }, v ? 'Ångra återfall' : 'Återfall i dag')
-    : simple
-      ? h('button', { class: 'check', role: 'checkbox', 'aria-checked': v ? 'true' : 'false', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, v ? 0 : 1) })
+  const t = S.today, v = x.logs[t] ?? 0, simple = x.kind !== 'do' || (x.target === 1 && !x.unit)
+  const control = simple
+      ? h('button', { class: 'check', role: 'checkbox', 'aria-checked': v ? 'true' : 'false', 'aria-label': x.kind === 'avoid' ? `${x.name}: klarade det i dag` : `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, v ? 0 : 1) })
       : h('div', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: v || null, placeholder: '0', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`,
         onchange: e => log(x, t, Number(e.target.value) || 0) }), h('span', { class: 'muted' }, `av ${nf(x.target)} ${x.unit}`))
   return h('div', { class: 'habit' },
     h('div', { class: 'htop' }, h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, streakText(x))), control),
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
       const d = add(t, i - 6), c = cell(x, d)
-      return h('button', { class: c, disabled: c === 'none', 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
-        onclick: () => (x.kind === 'avoid' ? slip(x, d) : log(x, d, c === 'on' ? 0 : x.target)) },
-      day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : c === 'slip' ? '✕' : String(parse(d).getDate())))
+      return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
+        onclick: () => log(x, d, c === 'on' ? 0 : x.target) },
+      day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : String(parse(d).getDate())))
     })))
 }
 function renderHabits() {
@@ -140,8 +130,8 @@ function renderHabits() {
   $('habits-all').replaceChildren(...(S.habits.length ? S.habits.map(x => {
     const days = Array.from({ length: 16 * 7 }, (_, i) => add(first, i)).filter(d => d <= S.today)
     const counted = days.map(d => cell(x, d))
-    const hits = counted.filter(c => c === (x.kind === 'avoid' ? 'slip' : 'on')).length
-    const sum = x.kind === 'avoid' ? plural(hits, 'återfall', 'återfall') : `${plural(hits, 'dag', 'dagar')} klara`
+    const hits = counted.filter(c => c === 'on').length
+    const sum = `${plural(hits, 'dag', 'dagar')} klara`
     return h('div', { class: 'habit' },
       h('div', { class: 'htop' }, h('div', {}, h('div', { class: 'name' }, x.name + (x.archived ? ' (arkiverad)' : '')), h('div', { class: 'muted' }, streakText(x))),
         h('button', { onclick: () => openHabit(x), 'aria-label': `Ändra ${x.name}` }, 'Ändra')),
@@ -226,7 +216,7 @@ function openTask(x) {
   $('task-dialog').showModal()
 }
 const kind = () => document.querySelector('[name=kind]:checked').value
-function kindFields() { $('do-fields').hidden = kind() !== 'do'; $('week-fields').hidden = kind() === 'avoid'; $('avoid-fields').hidden = kind() !== 'avoid' }
+function kindFields() { $('do-fields').hidden = kind() !== 'do'; $('week-fields').hidden = kind() === 'avoid'; $('avoid-fields').hidden = kind() !== 'avoid' || !!editing }
 function openHabit(x = null) {
   editing = x
   $('habit-heading').textContent = x ? 'Ändra vana' : 'Ny vana'
@@ -258,7 +248,7 @@ on('task-delete', 'click', async () => {
 })
 submit('habit-form', async error => {
   const v = k => $(`habit-${k}`).value, k = kind()
-  const body = { name: v('name'), kind: k, target: v('target'), unit: v('unit'), per_week: v('week'), start_date: k === 'avoid' ? v('start') : editing?.start_date }
+  const body = { name: v('name'), kind: k, target: v('target'), unit: v('unit'), per_week: v('week'), start_date: editing?.start_date ?? (k === 'avoid' ? v('start') : null) }
   if (await (editing ? act('editHabit', editing.id, body, error) : act('addHabit', body, error))) $('habit-dialog').close()
 })
 on('habit-archive', 'click', async () => { if (await act('archiveHabit', editing.id, !editing.archived)) $('habit-dialog').close() })
@@ -312,7 +302,7 @@ file('opengym-file', async text => {
   await names()
 })
 file('restore', async text => {
-  const doc = parseBackup(text)
+  const doc = parseBackup(text, today())
   if (!confirm('Ersätta allt på den här enheten med kopian?')) return
   await update(() => ({ replace: doc }))
   await load()

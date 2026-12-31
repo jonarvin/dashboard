@@ -1,12 +1,12 @@
 // All data är ett enda dokument. Här finns reglerna för hur det ändras och visas, utan webbläsarberoenden.
-import { diffDays, exerciseSeries, habitStats, isDate, isTime, mergeWorkouts, nextDue } from './logic.js'
+import { addDays, diffDays, exerciseSeries, habitStats, isDate, isTime, mergeWorkouts, nextDue } from './logic.js'
 
 const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
 const GYM = new Set(['STRENGTH_TRAINING', 'FUNCTIONAL_STRENGTH_TRAINING', 'WEIGHTS', 'WEIGHTLIFTING', 'OLYMPIC_WEIGHTLIFTING',
   'WEIGHT_MACHINES', 'FREE_WEIGHTS', 'POWERLIFTING', 'BODY_WEIGHT', 'CIRCUIT_TRAINING', 'CROSSFIT'])
 
 export const empty = today => ({
-  v: 1, nextId: 3, tasks: [], backupDay: today, // senaste kopian, eller första dagen
+  v: 2, nextId: 3, tasks: [], backupDay: today, // senaste kopian, eller första dagen
   habits: [
     { id: 1, name: 'Gym', kind: 'gym', target: 1, unit: '', per_week: 3, start_date: today, archived: false, logs: {} },
     { id: 2, name: 'Läsa', kind: 'do', target: 1, unit: '', per_week: 7, start_date: today, archived: false, logs: {} },
@@ -15,14 +15,33 @@ export const empty = today => ({
   google: { clientId: '', at: null, error: null, synced: null },
 })
 
-export function parseBackup(text) {
+/** Fyller i alla dagar från och med start till och med i går. */
+const heldSince = (start, today) => {
+  const logs = {}
+  for (let d = start; d < today; d = addDays(d, 1)) logs[d] = 1
+  return logs
+}
+/** v1 sparade återfall för "avstå"-vanor. Nu sparas dagarna man klarat. */
+export function migrate(d, today) {
+  if (d.v !== 1) return d
+  for (const h of d.habits) {
+    if (h.kind !== 'avoid') continue
+    const slips = h.logs
+    h.logs = Object.fromEntries(Object.entries(heldSince(h.start_date, today)).filter(([day]) => !slips[day]))
+    h.per_week = 7
+  }
+  d.v = 2
+  return d
+}
+
+export function parseBackup(text, today) {
   let d
   try { d = JSON.parse(text) } catch { throw new Error('Filen är inte en säkerhetskopia.') }
-  const ok = d?.v === 1 && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
+  const ok = [1, 2].includes(d?.v) && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
     d.habits.every(h => h.logs) && d.health?.google && d.health.opengym && Array.isArray(d.workouts?.google) &&
     Array.isArray(d.workouts.opengym) && d.names && d.google
   if (!ok) throw new Error('Filen är inte en säkerhetskopia.')
-  return d
+  return migrate(d, today)
 }
 
 const text = (v, max, name) => {
@@ -45,11 +64,12 @@ function taskFields(b, today) {
 }
 function habitFields(b, today) {
   if (!['do', 'avoid', 'gym'].includes(b.kind)) throw new Error('Typen är ogiltig.')
-  const target = b.kind === 'do' ? Number(b.target ?? 1) : 1, perWeek = Number(b.per_week ?? 7)
+  const target = b.kind === 'do' ? Number(b.target ?? 1) : 1, perWeek = b.kind === 'avoid' ? 7 : Number(b.per_week ?? 7)
   if (!(target > 0 && target < 1e6)) throw new Error('Målet ska vara större än noll.')
   if (!Number.isInteger(perWeek) || perWeek < 1 || perWeek > 7) throw new Error('Dagar per vecka ska vara 1 till 7.')
   const start = optional(b.start_date, isDate, 'Startdatumet') ?? today
   if (start > today) throw new Error('Startdatumet kan inte ligga i framtiden.')
+  if (diffDays(start, today) > 3650) throw new Error('Startdatumet ligger för långt bak.')
   return { name: text(b.name, 100, 'Namnet'), kind: b.kind, target, unit: b.kind === 'do' ? String(b.unit ?? '').trim().slice(0, 20) : '', per_week: perWeek, start_date: start }
 }
 
@@ -71,7 +91,10 @@ export const actions = {
       d.tasks = d.tasks.filter(x => x !== t)
     } else t.done_at = done ? Date.now() : null
   },
-  addHabit(d, today, b) { d.habits.push({ id: d.nextId++, ...habitFields(b, today), archived: false, logs: {} }) },
+  addHabit(d, today, b) { 
+    const h = habitFields(b, today)
+    d.habits.push({ id: d.nextId++, ...h, archived: false, logs: h.kind === 'avoid' ? heldSince(h.start_date, today) : {} })
+  },
   editHabit(d, today, id, b) { Object.assign(find(d.habits, id), habitFields(b, today)) },
   archiveHabit(d, today, id, archived) { find(d.habits, id).archived = archived },
   deleteHabit(d, today, id) { d.habits = d.habits.filter(h => h.id !== id) },
