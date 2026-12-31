@@ -208,6 +208,7 @@ function renderTraining() {
 const when = ms => new Date(ms).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })
 function renderSettings() {
   const g = S.google
+  $('backup-due').hidden = !S.backupDue
   $('google-status').textContent = g.error || (g.at ? `Synkad ${when(g.at)}. Google kan be dig logga in igen när du synkar.` : 'Hämtar steg, sömn, puls, vikt och aktiviteter från din Fitbit.')
   $('google-status').classList.toggle('error', !!g.error)
   $('google-sync').hidden = $('google-off').hidden = !g.clientId
@@ -318,6 +319,8 @@ file('restore', async text => {
   toast('Kopian är inläst.')
 })
 on('backup', 'click', async () => {
+  await update(doc => { doc.backupDay = today() })
+  await load()
   const url = URL.createObjectURL(new Blob([JSON.stringify(await read())], { type: 'application/json' }))
   h('a', { href: url, download: `dashboard-${today()}.json` }).click()
   setTimeout(() => URL.revokeObjectURL(url), 60e3)
@@ -340,7 +343,9 @@ const refresh = () => {
 document.addEventListener('visibilitychange', refresh)
 // Nytt dygn, och uppgifter vars klockslag passerat. Öppnade pass och tabeller på andra sidor lämnas i fred.
 setInterval(() => { if (!$('sida-idag').hidden || S?.today !== today()) refresh() }, 60_000)
-navigator.storage?.persist?.()
+navigator.storage?.persist?.().then(ok => {
+  $('storage').textContent = ok ? 'Webbläsaren har lovat att inte rensa datan på egen hand.' : 'Webbläsaren kan rensa datan om den får ont om plats. Lägg sidan på hemskärmen och spara kopior.'
+}, () => {})
 load().then(() => {
   if (login?.error) toast(login.error); else if (login) syncGoogle()
   names()

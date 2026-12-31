@@ -1,13 +1,16 @@
 // All data är ett enda dokument. Här finns reglerna för hur det ändras och visas, utan webbläsarberoenden.
-import { exerciseSeries, habitStats, isDate, isTime, mergeWorkouts, nextDue } from './logic.js'
+import { diffDays, exerciseSeries, habitStats, isDate, isTime, mergeWorkouts, nextDue } from './logic.js'
 
 const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
 const GYM = new Set(['STRENGTH_TRAINING', 'FUNCTIONAL_STRENGTH_TRAINING', 'WEIGHTS', 'WEIGHTLIFTING', 'OLYMPIC_WEIGHTLIFTING',
   'WEIGHT_MACHINES', 'FREE_WEIGHTS', 'POWERLIFTING', 'BODY_WEIGHT', 'CIRCUIT_TRAINING', 'CROSSFIT'])
 
 export const empty = today => ({
-  v: 1, nextId: 2, tasks: [],
-  habits: [{ id: 1, name: 'Gym', kind: 'gym', target: 1, unit: '', per_week: 3, start_date: today, archived: false, logs: {} }],
+  v: 1, nextId: 3, tasks: [], backupDay: today, // senaste kopian, eller första dagen
+  habits: [
+    { id: 1, name: 'Gym', kind: 'gym', target: 1, unit: '', per_week: 3, start_date: today, archived: false, logs: {} },
+    { id: 2, name: 'Läsa', kind: 'do', target: 1, unit: '', per_week: 7, start_date: today, archived: false, logs: {} },
+  ],
   health: { google: {}, opengym: {} }, workouts: { google: [], opengym: [] }, names: {}, opengymAt: null,
   google: { clientId: '', at: null, error: null, synced: null },
 })
@@ -108,6 +111,6 @@ export function view(d, today) {
     workouts: mergeWorkouts(mark(d.workouts.opengym, 'opengym'), mark(d.workouts.google, 'google'))
       .map(w => ({ ...w, prs: w.prs.map(nameOf), entries: w.entries.map(e => ({ name: nameOf(e.id), sets: e.sets })) })),
     exercises: exerciseSeries(d.workouts.opengym, nameOf),
-    google: d.google, opengymAt: d.opengymAt,
+    backupDue: diffDays(d.backupDay ?? today, today) >= 14, google: d.google, opengymAt: d.opengymAt,
   }
 }

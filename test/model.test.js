@@ -19,13 +19,13 @@ test('uppgifter: bocka av återkommande och ångra', () => {
 
 test('vanor: logga, nollställ, enhet, framtida datum', () => {
   const d = empty(T)
-  a.addHabit(d, T, { name: 'Läsa', kind: 'do', target: '20', unit: 'min', per_week: '7' })
-  const h = () => view(d, T).habits.find(x => x.name === 'Läsa')
-  a.log(d, T, 2, T, 25)
+  a.addHabit(d, T, { name: 'Läsa bok', kind: 'do', target: '20', unit: 'min', per_week: '7' })
+  const h = () => view(d, T).habits.find(x => x.name === 'Läsa bok')
+  a.log(d, T, 3, T, 25)
   assert.deepEqual([h().streak, h().unit, h().logs[T]], [1, 'min', 25])
-  a.log(d, T, 2, T, 0)
+  a.log(d, T, 3, T, 0)
   assert.equal(h().streak, 0)
-  assert.throws(() => a.log(d, T, 2, '2027-01-01', 1))
+  assert.throws(() => a.log(d, T, 3, '2027-01-01', 1))
 })
 
 const gymExport = { unit: 'kg', bodyweight: [{ d: '2026-12-28', w: 80.4 }], customEx: [{ id: 'c1', n: 'Egen press' }],
