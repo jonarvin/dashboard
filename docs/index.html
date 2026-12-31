@@ -18,20 +18,28 @@
   <header>
     <h1 id="date"></h1>
     <nav aria-label="Sidor">
-      <a href="#idag">I dag</a><a href="#traning">Träning</a><a href="#vanor">Vanor</a><a href="#installningar">Inställningar</a>
+      
+      <a href="#idag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>I dag</a>
+      <a href="#traning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Träning</a>
+      <a href="#vanor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z"/></svg>Vanor</a>
+      <a href="#installningar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg><span class="wide-only">Inställningar</span><span class="narrow-only">Mer</span></a>
+    
     </nav>
     <div id="figures"></div>
   </header>
 
   <main>
     <section id="sida-idag" class="split">
-      <div class="panel">
+      <div class="panel todo">
         <h2>Att göra</h2>
         <form id="quick">
           <input id="quick-title" aria-label="Ny uppgift" placeholder="Lägg till något att göra" maxlength="300" required autocomplete="off">
-          <input id="quick-date" type="date" aria-label="Datum">
-          <input id="quick-time" type="time" aria-label="Klockslag">
-          <button class="primary">Lägg till</button>
+          <button class="primary" aria-label="Lägg till"><span class="wide-only">Lägg till</span><span class="narrow-only">+</span></button>
+          <div class="more">
+            <button type="button" id="quick-today" aria-pressed="false">I dag</button><button type="button" id="quick-tomorrow" aria-pressed="false">I morgon</button>
+            <label>Datum <input id="quick-date" type="date"></label>
+            <label>Klockslag <input id="quick-time" type="time"></label>
+          </div>
         </form>
         <div id="tasks"></div>
       </div>
@@ -45,6 +53,7 @@
     </section>
 
     <section id="sida-traning">
+      <div id="views" class="segment" role="group" aria-label="Visa" hidden><button data-view="gym">Gym</button><button data-view="health">Hälsa</button></div>
       <div id="training"></div>
     </section>
 

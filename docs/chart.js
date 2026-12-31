@@ -34,8 +34,8 @@ export function chart(points, { type = 'bar', fmt = String, axis = fmt, goal, go
   let active = -1, geo
 
   function draw() {
-    const W = svg.clientWidth, H = 210
-    if (!W) return
+    const W = svg.clientWidth, H = svg.clientHeight
+    if (!W || !H) return
     const lo = type === 'bar' ? 0 : Math.min(...values), hi = Math.max(...values, goal ?? -Infinity)
     const ys = ticks(lo, hi === lo ? lo + 1 : hi)
     const left = Math.max(...ys.map(v => axis(v).length)) * 7.5 + 10, right = 10, top = 22, bottom = 26

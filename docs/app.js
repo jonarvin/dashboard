@@ -5,7 +5,7 @@ import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, start
 import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
-let S = null, exercise = null, toastTimer, back = 0 // back: hur många veckor bakåt dagraderna visar
+let S = null, exercise = null, toastTimer, back = 0, shown = 'gym' // back: hur många veckor bakåt dagraderna visar
 
 // ---------- hjälpare ----------
 const parse = d => new Date(d + 'T12:00:00')
@@ -60,12 +60,12 @@ function renderHeader() {
   if (Object.keys(H).some(k => k !== 'weight')) {
     const sleep = H.sleep?.[S.today], rhr = latest('rhr'), steps = H.steps?.[S.today]
     out.push(fig('steg i dag', steps == null ? '–' : nf(steps)),
-      fig('sömn i natt', sleep == null ? '–' : hm(sleep)),
+      fig('sömn i natt', sleep == null ? '–' : hm(sleep).replace(' min', '')),
       fig(rhr && rhr !== S.today ? `vilopuls ${short(rhr)}` : 'vilopuls', rhr ? `${H.rhr[rhr]}` : '–'))
   } else out.push(h('p', { class: 'cta' }, 'Steg, sömn och vilopuls visas här när du har ', h('a', { href: '#installningar' }, 'anslutit Google Health'), '.'))
   if (S.gym) {
     const { thisWeek: n, per_week: goal } = S.gym
-    out.push(fig('gympass den här veckan', `${n} av ${goal}`,
+    out.push(fig('gym i veckan', `${n} av ${goal}`,
       h('div', { class: 'week', 'aria-hidden': 'true' }, Array.from({ length: goal }, (_, i) => h('i', { class: i < n && 'on' })))))
   }
   $('figures').replaceChildren(...out)
@@ -123,7 +123,7 @@ function habitRow(x) {
 }
 function renderHabits() {
   const active = S.habits.filter(x => !x.archived)
-  $('week-label').textContent = back ? `${short(add(S.today, -6 - back * 7))} – ${short(add(S.today, -back * 7))}` : 'Senaste 7 dagarna'
+  $('week-label').textContent = back ? `${short(add(S.today, -6 - back * 7))} – ${short(add(S.today, -back * 7))}` : 'Senaste veckan'
   $('week-next').disabled = !back
   const none = () => h('div', { class: 'empty' }, h('p', {}, 'Lägg till något du vill göra, som att läsa 20 minuter, eller något du vill avstå från.'),
     h('div', { class: 'buttons' }, h('button', { class: 'primary', onclick: () => openHabit() }, 'Lägg till en vana')))
@@ -148,7 +148,7 @@ function renderTraining() {
   const weeks = Array.from({ length: 12 }, (_, i) => add(monday(S.today), (i - 11) * 7))
   const per = weeks.map(w => S.workouts.filter(x => monday(x.date) === w))
   const label = w => `Veckan från ${short(w)}`
-  const out = []
+  const out = [], health = []
   if (S.gymDays.length) {
     out.push(panel('Gympass per vecka', chart(weeks.map((w, i) => ({ label: label(w), tick: short(w), value: S.gymDays.filter(d => monday(d) === w).length })),
       { name: 'Pass', fmt: v => plural(v, 'pass', 'pass'), axis: v => nf(v), goal: S.gym?.per_week, goalLabel: `Mål ${S.gym?.per_week}` })))
@@ -174,7 +174,7 @@ function renderTraining() {
     const src = S.health[metric]
     const days = Array.from({ length: n }, (_, i) => add(S.today, i - n + 1))
     if (!src || !days.some(d => src[d] != null)) return
-    out.push(panel(title, chart(days.map(d => ({ label: long(d), tick: short(d), value: src[d] == null ? null : src[d] * scale })), { name: title, ...opts })))
+    health.push(panel(title, chart(days.map(d => ({ label: long(d), tick: short(d), value: src[d] == null ? null : src[d] * scale })), { name: title, ...opts })))
   }
   series('steps', 'Steg', 30, { fmt: v => `${nf(v)} steg`, axis: v => nf(v) })
   series('sleep', 'Sömn', 30, { scale: 1 / 60, fmt: v => hm(Math.round(v * 60)), axis: v => `${nf(v)} h` })
@@ -193,7 +193,10 @@ function renderTraining() {
     return h('details', { class: 'workout' }, h('summary', {}, cells), h('ul', {}, w.entries.map(e => h('li', {}, `${e.name}: ${e.sets.map(set).join(', ')}`))))
   })), 'wide'))
   $('tip').hidden = true
-  $('training').replaceChildren(...out)
+  $('views').hidden = !health.length
+  if (!health.length) shown = 'gym'
+  for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === shown)
+  $('training').replaceChildren(...(shown === 'gym' ? out : health))
 }
 
 // ---------- inställningar ----------
@@ -240,8 +243,18 @@ for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('ch
 on('new-habit', 'click', () => openHabit())
 on('week-prev', 'click', () => { back++; renderHabits() })
 on('week-next', 'click', () => { back--; renderHabits() })
+// Datumfälten hålls undan i mobilen tills man börjat skriva
+function quickState() {
+  $('quick').classList.toggle('filled', !!($('quick-title').value || $('quick-date').value || $('quick-time').value))
+  for (const [id, d] of [['quick-today', today()], ['quick-tomorrow', add(today(), 1)]]) $(id).setAttribute('aria-pressed', $('quick-date').value === d)
+}
+on('quick', 'input', quickState)
+for (const [id, n] of [['quick-today', 0], ['quick-tomorrow', 1]]) {
+  on(id, 'click', () => { const d = add(today(), n); $('quick-date').value = $('quick-date').value === d ? '' : d; quickState() })
+}
+for (const b of $('views').children) b.addEventListener('click', () => { shown = b.dataset.view; renderTraining() })
 submit('quick', async () => {
-  if (await act('addTask', { title: $('quick-title').value, due_date: $('quick-date').value, due_time: $('quick-time').value })) { $('quick').reset(); $('quick-title').focus() }
+  if (await act('addTask', { title: $('quick-title').value, due_date: $('quick-date').value, due_time: $('quick-time').value })) { $('quick').reset(); quickState(); $('quick-title').focus() }
 })
 submit('task-form', async error => {
   const v = k => $(`task-${k}`).value
@@ -326,6 +339,7 @@ function route() {
   const id = ['idag', 'traning', 'vanor', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== `sida-${id}`
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
+  document.body.dataset.page = id
   scrollTo(0, 0)
 }
 const login = finishLogin()
