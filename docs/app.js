@@ -5,7 +5,7 @@ import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, start
 import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
-let S = null, exercise = null, toastTimer
+let S = null, exercise = null, toastTimer, back = 0 // back: hur många veckor bakåt dagraderna visar
 
 // ---------- hjälpare ----------
 const parse = d => new Date(d + 'T12:00:00')
@@ -115,7 +115,7 @@ function habitRow(x) {
   return h('div', { class: 'habit' },
     h('div', { class: 'htop' }, h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, streakText(x))), control),
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
-      const d = add(t, i - 6), c = cell(x, d)
+      const d = add(t, i - 6 - back * 7), c = cell(x, d)
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
         onclick: () => log(x, d, c === 'on' ? 0 : x.target) },
       day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : String(parse(d).getDate())))
@@ -123,6 +123,8 @@ function habitRow(x) {
 }
 function renderHabits() {
   const active = S.habits.filter(x => !x.archived)
+  $('week-label').textContent = back ? `${short(add(S.today, -6 - back * 7))} – ${short(add(S.today, -back * 7))}` : 'Senaste 7 dagarna'
+  $('week-next').disabled = !back
   const none = () => h('div', { class: 'empty' }, h('p', {}, 'Lägg till något du vill göra, som att läsa 20 minuter, eller något du vill avstå från.'),
     h('div', { class: 'buttons' }, h('button', { class: 'primary', onclick: () => openHabit() }, 'Lägg till en vana')))
   $('habits-today').replaceChildren(...(active.length ? active.map(habitRow) : [none()]))
@@ -236,6 +238,8 @@ const submit = (id, fn) => on(id, 'submit', e => { e.preventDefault(); fn(e.targ
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close())
 for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', kindFields)
 on('new-habit', 'click', () => openHabit())
+on('week-prev', 'click', () => { back++; renderHabits() })
+on('week-next', 'click', () => { back--; renderHabits() })
 submit('quick', async () => {
   if (await act('addTask', { title: $('quick-title').value, due_date: $('quick-date').value, due_time: $('quick-time').value })) { $('quick').reset(); $('quick-title').focus() }
 })
@@ -318,6 +322,7 @@ on('backup', 'click', async () => {
 
 // ---------- navigering och start ----------
 function route() {
+  if (back) { back = 0; renderHabits() }
   const id = ['idag', 'traning', 'vanor', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== `sida-${id}`
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
