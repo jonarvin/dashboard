@@ -1,11 +1,12 @@
 import { chart, h } from './chart.js'
-import { actions, parseBackup, view } from './model.js'
+import { milestone } from './logic.js'
+import { actions, GYM_TYPES, parseBackup, view } from './model.js'
 import { fetchNames, parseExport, storeExport } from './opengym.js'
 import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
 import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
-let S = null, exercise = null, toastTimer, back = 0, shown = 'gym' // back: hur många veckor bakåt dagraderna visar
+let S = null, exercise = null, toastTimer, back = 0, shown = 'gym', gymDate = null // back: hur många veckor bakåt dagraderna visar
 
 // ---------- hjälpare ----------
 const parse = d => new Date(d + 'T12:00:00')
@@ -18,14 +19,15 @@ const nf = (v, max = 1) => v.toLocaleString('sv-SE', { maximumFractionDigits: ma
 const hm = m => `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-function toast(message, undo) {
+function toast(message, action) { // action: {label, run}
   const [span, button] = $('toast').children
   span.textContent = message
-  button.hidden = !undo
-  button.onclick = () => { $('toast').hidden = true; undo() }
+  button.hidden = !action
+  button.textContent = action?.label ?? ''
+  button.onclick = () => { $('toast').hidden = true; action.run() }
   $('toast').hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { $('toast').hidden = true }, undo ? 8000 : 5000)
+  toastTimer = setTimeout(() => { $('toast').hidden = true }, action ? 20_000 : 5000)
 }
 /** Kör en ändring ur model.js och ritar om. Fel visas där de hör hemma. */
 async function act(name, ...args) {
@@ -99,7 +101,27 @@ const cell = (x, d) => (!x.logs[d] ? '' : x.logs[d] >= x.target ? 'on' : 'part')
 const CELL = { on: 'klart', part: 'påbörjat', '': 'inte gjort' }
 const AVOID = { on: 'klarade det', '': 'inte ibockat' }
 const say = (x, c) => (x.kind === 'avoid' ? AVOID : CELL)[c]
-const log = (x, date, value) => act('log', x.id, date, value)
+async function log(x, date, value) {
+  if (x.kind === 'gym') gymDate = value ? date : null
+  if (!await act('log', x.id, date, value) || x.kind !== 'avoid' || !value) return
+  const now = S.habits.find(y => y.id === x.id), { last } = milestone(now.streak)
+  if (last > milestone(x.streak).last) toast(`${last} dagar i rad. Starkt jobbat!`)
+}
+/** Avstå: hur långt det är till nästa milstolpe. */
+function milestoneRow(x) {
+  const { last, next } = milestone(x.streak)
+  return h('div', { class: 'mile' }, h('progress', { max: next - last, value: x.streak - last, 'aria-label': `Mot ${next} dagar` }),
+    h('span', { class: 'muted' }, `${plural(next - x.streak, 'dag', 'dagar')} kvar till ${next}`))
+}
+/** Gym: vad som tränades, för dagen som senast bockades i. */
+function gymRow(x) {
+  const d = gymDate && x.logs[gymDate] ? gymDate : x.logs[S.today] ? S.today : null
+  if (!d) return
+  const chosen = x.types?.[d] ?? []
+  return h('div', { class: 'types', role: 'group', 'aria-label': `Vad tränade du ${long(d)}?` },
+    h('span', { class: 'muted' }, d === S.today ? 'Vad tränade du i dag?' : `Vad tränade du ${day(d, { weekday: 'short', day: 'numeric', month: 'short' })}?`),
+    h('div', {}, GYM_TYPES.map(t => h('button', { 'aria-pressed': String(chosen.includes(t)), 'data-k': `g${x.id}-${t}`, onclick: () => act('gymType', x.id, d, t) }, t))))
+}
 function streakText(x) {
   const unit = n => (x.streakUnit === 'veckor' ? plural(n, 'vecka', 'veckor') : plural(n, 'dag', 'dagar'))
   const goal = x.per_week < 7 ? `${x.thisWeek} av ${x.per_week} den här veckan` : ''
@@ -119,7 +141,7 @@ function habitRow(x) {
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
         onclick: () => log(x, d, c === 'on' ? 0 : x.target) },
       day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : String(parse(d).getDate())))
-    })))
+    })), x.kind === 'avoid' && milestoneRow(x), x.kind === 'gym' && gymRow(x))
 }
 function renderHabits() {
   const active = S.habits.filter(x => !x.archived)
@@ -157,6 +179,12 @@ function renderTraining() {
       { name: 'Volym', fmt: v => `${nf(v / 1000)} ton`, axis: v => `${nf(v / 1000)} t` })))
   } else out.push(panel('Gym', h('p', { class: 'empty' }, 'Bocka av gymmet på sidan I dag så växer statistiken här. Vill du se vikter och 1RM, ', h('a', { href: '#installningar' }, 'importera från openGym'), '.'), 'wide'))
 
+  const since = add(S.today, -27)
+  const split = GYM_TYPES.map(t => [t, S.gymDays.filter(d => d >= since && S.gymTypes[d]?.includes(t)).length])
+  const top = Math.max(...split.map(([, n]) => n))
+  if (top) out.push(panel('Vad du tränat senaste 4 veckorna', h('div', { class: 'split-bars' }, split.map(([t, n]) => h('div', {}, h('span', {}, t),
+    h('progress', { max: top, value: n, 'aria-hidden': 'true' }), h('b', {}, String(n)))))))
+
   if (S.exercises.length) {
     const x = S.exercises.find(e => e.id === exercise) ?? S.exercises[0]
     const rm = x.metric === '1rm', a = x.points[0].value, b = x.points.at(-1).value, diff = Math.round((b - a) * 10) / 10
@@ -185,7 +213,7 @@ function renderTraining() {
 
   if (S.workouts.length) out.push(panel('Senaste passen', h('div', { class: 'list' }, S.workouts.slice(0, 15).map(w => {
     const min = w.start && w.end ? Math.round((w.end - w.start) / 60e3) : 0
-    const facts = [min && `${min} min`, w.volume && `${nf(w.volume)} kg`, w.km && `${nf(w.km, 2)} km`, w.hr && `puls ${w.hr}`].filter(Boolean).join(' · ')
+    const facts = [w.types.join(', '), min && `${min} min`, w.volume && `${nf(w.volume)} kg`, w.km && `${nf(w.km, 2)} km`, w.hr && `puls ${w.hr}`].filter(Boolean).join(' · ')
     const cells = [h('span', { class: 'when muted' }, day(w.date, { weekday: 'short', day: 'numeric', month: 'short' })),
       h('span', {}, h('b', {}, w.name), w.prs.length ? h('span', { class: 'muted' }, ` ${plural(w.prs.length, 'rekord', 'rekord')}: ${w.prs.join(', ')}`) : null), h('span', { class: 'muted' }, facts)]
     if (!w.entries.length) return h('div', { class: 'workout flat' }, cells)
@@ -350,6 +378,15 @@ const refresh = () => {
   if (!document.hidden && !document.activeElement?.closest?.('#habits-today input, dialog')) load().catch(() => {})
 }
 document.addEventListener('visibilitychange', refresh)
+if ('serviceWorker' in navigator) {
+  const updating = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updating) toast('Det finns en ny version.', { label: 'Ladda om', run: () => location.reload() })
+  })
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}) })
+  }, () => {})
+}
 // Nytt dygn, och uppgifter vars klockslag passerat. Öppnade pass och tabeller på andra sidor lämnas i fred.
 setInterval(() => { if (!$('sida-idag').hidden || S?.today !== today()) refresh() }, 60_000)
 navigator.storage?.persist?.().then(ok => {

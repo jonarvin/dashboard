@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { actions as a, empty, parseBackup, view } from '../docs/model.js'
+import { milestone } from '../docs/logic.js'
 import { parseExport, storeExport } from '../docs/opengym.js'
 
 const T = '2026-12-31' // torsdag
@@ -85,4 +86,23 @@ test('data från förra versionen: återfall blir obockade dagar', () => {
   assert.deepEqual(Object.keys(d.habits[2].logs), ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-29', '2026-12-30'])
   assert.deepEqual(avoid(d, T), [2, 3])
   assert.deepEqual(parseBackup(JSON.stringify(d), '2027-01-05'), d) // konverteras bara en gång
+})
+
+test('milstolpar', () => {
+  assert.deepEqual([0, 6, 7, 29, 30, 100, 364, 365, 800].map(n => Object.values(milestone(n))),
+    [[0, 7], [0, 7], [7, 30], [7, 30], [30, 100], [100, 200], [200, 365], [365, 730], [730, 1095]])
+})
+
+test('gymlogg: typer per dag, följer med bocken och syns bland passen', () => {
+  const d = empty(T)
+  a.log(d, T, 1, T, 1)
+  a.gymType(d, T, 1, T, 'Kondition'); a.gymType(d, T, 1, T, 'Ben')
+  assert.deepEqual(view(d, T).gymTypes[T], ['Ben', 'Kondition'])
+  a.gymType(d, T, 1, T, 'Kondition')
+  storeExport(d, gymExport)
+  a.gymType(d, T, 1, '2026-12-28', 'Överkropp')
+  assert.deepEqual(view(d, T).workouts.map(w => [w.date, w.name, w.types]), [[T, 'Gym', ['Ben']], ['2026-12-28', 'Push', ['Överkropp']]])
+  a.log(d, T, 1, T, 0)
+  assert.equal(view(d, T).gymTypes[T], undefined)
+  assert.throws(() => a.gymType(d, T, 1, T, 'Annat'))
 })

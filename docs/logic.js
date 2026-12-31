@@ -46,6 +46,16 @@ export function habitStats(habit, logs, today) {
   return { ...runs(weeks, monday, 7), streakUnit: 'veckor', thisWeek }
 }
 
+const MILESTONES = [7, 30, 100, 200, 365]
+/** {last, next}: senast nådda och nästa milstolpe. Efter ett år är det varje år. */
+export function milestone(days) {
+  const year = Math.floor(days / 365) * 365
+  return {
+    last: Math.max(year, ...MILESTONES.filter(m => m <= days), 0),
+    next: MILESTONES.find(m => m > days) ?? year + 365,
+  }
+}
+
 // Pågående period räknas när den är klar, men bryter aldrig sviten innan den är slut.
 function runs(set, current, size) {
   let streak = 0

@@ -5,6 +5,8 @@ const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
 const GYM = new Set(['STRENGTH_TRAINING', 'FUNCTIONAL_STRENGTH_TRAINING', 'WEIGHTS', 'WEIGHTLIFTING', 'OLYMPIC_WEIGHTLIFTING',
   'WEIGHT_MACHINES', 'FREE_WEIGHTS', 'POWERLIFTING', 'BODY_WEIGHT', 'CIRCUIT_TRAINING', 'CROSSFIT'])
 
+export const GYM_TYPES = ['Ben', 'Överkropp', 'Kondition']
+
 export const empty = today => ({
   v: 2, nextId: 3, tasks: [], backupDay: today, // senaste kopian, eller första dagen
   habits: [
@@ -105,6 +107,14 @@ export const actions = {
     // Gym: en sparad nolla betyder "räkna inte det här passet" och vinner över hämtade pass
     if (v || (h.kind === 'gym' && workoutDays(d).has(date))) h.logs[date] = v
     else delete h.logs[date]
+    if (!v && h.types) delete h.types[date]
+  },
+  /** Slår av eller på en träningstyp för en gymdag. */
+  gymType(d, today, id, date, type) {
+    const h = find(d.habits, id)
+    if (h.kind !== 'gym' || !isDate(date) || date > today || !GYM_TYPES.includes(type)) throw new Error('Ogiltigt gympass.')
+    const old = h.types?.[date] ?? []
+    h.types = { ...h.types, [date]: GYM_TYPES.filter(t => old.includes(t) !== (t === type)) }
   },
 }
 
@@ -123,16 +133,21 @@ export function view(d, today) {
     for (const [metric, days] of Object.entries(source)) health[metric] = { ...health[metric], ...days }
   }
   for (const m of Object.keys(health)) health[m] = Object.fromEntries(Object.entries(health[m]).filter(([x]) => x <= today).sort(([a], [b]) => a.localeCompare(b)))
+  const gym = habits.find(h => h.kind === 'gym' && !h.archived) ?? null
+  const types = gym?.types ?? {}
+  const gymDays = Object.entries(gym?.logs ?? autoLogs).filter(([x, v]) => v > 0 && x <= today).map(([x]) => x)
+  // Dagar som bara är ibockade för hand visas också bland passen
+  const manual = gymDays.filter(x => !auto.has(x)).map(date => ({ id: `dag-${date}`, source: 'manual', date, name: gym?.name ?? 'Gym', volume: 0, prs: [], entries: [], types: types[date] ?? [] }))
   const nameOf = id => (Object.hasOwn(d.names, id) ? d.names[id] : `Övning ${id}`)
   const mark = (list, source) => list.map(w => ({ ...w, source }))
-  const gym = habits.find(h => h.kind === 'gym' && !h.archived) ?? null
   const key = t => `${t.due_date ?? '9999'} ${t.due_time ?? '99'}`
   return {
     today, habits, health, gym,
-    gymDays: Object.entries(gym?.logs ?? autoLogs).filter(([x, v]) => v > 0 && x <= today).map(([x]) => x),
+    gymDays, gymTypes: types,
     tasks: d.tasks.filter(t => !t.done_at || t.done_at > Date.now() - 7 * 864e5).sort((a, b) => key(a).localeCompare(key(b)) || a.id - b.id),
-    workouts: mergeWorkouts(mark(d.workouts.opengym, 'opengym'), mark(d.workouts.google, 'google'))
-      .map(w => ({ ...w, prs: w.prs.map(nameOf), entries: w.entries.map(e => ({ name: nameOf(e.id), sets: e.sets })) })),
+    workouts: [...manual, ...mergeWorkouts(mark(d.workouts.opengym, 'opengym'), mark(d.workouts.google, 'google'))
+      .map(w => ({ ...w, prs: w.prs.map(nameOf), entries: w.entries.map(e => ({ name: nameOf(e.id), sets: e.sets })), types: w.source === 'opengym' || GYM.has(w.type) ? types[w.date] ?? [] : [] }))]
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.start ?? 0) - (a.start ?? 0)),
     exercises: exerciseSeries(d.workouts.opengym, nameOf),
     backupDue: diffDays(d.backupDay ?? today, today) >= 14, google: d.google, opengymAt: d.opengymAt,
   }

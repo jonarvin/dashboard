@@ -74,6 +74,13 @@ h3+.task{margin-top:6px}
 .habit:first-child{border:0}
 .htop{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
 .habit .name{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.mile{display:flex;align-items:center;gap:12px;margin-top:10px}.mile span{white-space:nowrap}
+progress{appearance:none;-webkit-appearance:none;flex:1;height:8px;border:0;border-radius:4px;background:var(--soft);overflow:hidden}
+progress::-webkit-progress-bar{background:var(--soft)}
+progress::-webkit-progress-value{background:light-dark(#191919,#ffe600);border-radius:4px}progress::-moz-progress-bar{background:light-dark(#191919,#ffe600);border-radius:4px}
+.types{margin-top:12px}.types>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}.types button{padding-inline:4px}
+.split-bars{display:grid;gap:14px;margin-top:16px}.split-bars div{display:grid;grid-template-columns:90px 1fr 28px;gap:12px;align-items:center}.split-bars b{text-align:right}
+.split-bars progress{width:100%;height:16px}.split-bars progress::-webkit-progress-value{background:var(--series)}.split-bars progress::-moz-progress-bar{background:var(--series)}
 .weeknav{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);white-space:nowrap}.weeknav button{width:44px;padding:0;font-size:22px;line-height:1;color:var(--ink)}
 .amount{display:flex;align-items:center;gap:8px}.amount input{width:84px;text-align:right}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}

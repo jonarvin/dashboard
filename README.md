@@ -13,6 +13,7 @@ Pages från ett privat repo kräver GitHub Pro. Annars behöver repot vara publi
 - **Data sparas i webbläsaren** på den enhet du använder. Mobil och dator synkas inte. Flytta data med Inställningar, Säkerhetskopia.
 - **iPhone:** lägg till sidan på hemskärmen först och använd den därifrån. Safari kan annars rensa data efter en vecka utan besök, och hemskärmsappen har en egen lagring.
 - **Inga notiser.** En uppgift vars klockslag passerat visas som försenad när du öppnar sidan.
+- **Offline:** efter första besöket öppnas sidan även utan täckning. Finns en ny version visas en knapp för att ladda om.
 - **Säkerhetskopia:** sidan säger till på I dag när det gått 14 dagar sedan den senaste.
 - **Gym** bockas av för hand, eller av sig själv de dagar det finns ett pass från openGym eller ett styrkepass från klockan. Promenader och löpning räknas inte. Tryck på en dag för att ändra.
 - 1RM är uppskattat med Epleys formel från set med högst 12 reps.
@@ -35,5 +36,6 @@ Utan server gäller inloggningen ungefär en timme, så tryck på Synka Fitbit n
 
     npm start    # http://localhost:3000
     npm test
+    npm run version    # kör efter ändringar i docs/, annars når de inte fram till den som redan har sidan
 
 En tidigare version med server, push-notiser och automatisk synk finns i git-historiken (commit `57b6f94`).
