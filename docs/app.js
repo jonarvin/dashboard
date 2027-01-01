@@ -460,11 +460,21 @@ file('restore', async text => {
   toast('Kopian är inläst.')
 })
 on('backup', 'click', async () => {
+  const name = `dashboard-${today()}.json`, type = 'application/json'
+  const copy = new File([JSON.stringify({ ...await read(), backupDay: today() })], name, { type })
+  // På hemskärmen i iPhone är delningsmenyn det säkra sättet att spara en fil
+  if (navigator.standalone && navigator.canShare?.({ files: [copy] })) {
+    try { await navigator.share({ files: [copy] }) } catch (e) {
+      if (e.name !== 'AbortError') toast('Kopian kunde inte sparas. Försök igen.')
+      return
+    }
+  } else {
+    const url = URL.createObjectURL(copy)
+    h('a', { href: url, download: name }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 60e3)
+  }
   await update(doc => { doc.backupDay = today() })
   await load()
-  const url = URL.createObjectURL(new Blob([JSON.stringify(await read())], { type: 'application/json' }))
-  h('a', { href: url, download: `dashboard-${today()}.json` }).click()
-  setTimeout(() => URL.revokeObjectURL(url), 60e3)
 })
 
 // ---------- navigering och start ----------
