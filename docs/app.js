@@ -1,5 +1,6 @@
 import { chart, h } from './chart.js'
-import { milestone } from './logic.js'
+import { buzz, burst, flood, holdButton, pop, shatter, sweep } from './fx.js'
+import { atRisk, milestone, missCost } from './logic.js'
 import { actions, GYM_TYPES, parseBackup, view } from './model.js'
 import { fetchNames, parseExport, storeExport } from './opengym.js'
 import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
@@ -71,6 +72,11 @@ function renderHeader() {
       h('div', { class: 'week', 'aria-hidden': 'true' }, Array.from({ length: goal }, (_, i) => h('i', { class: i < n && 'on' })))))
   }
   $('figures').replaceChildren(...out)
+  const due = dueToday(), done = due.filter(isDone).length
+  $('goal').hidden = !due.length
+  $('goal').classList.toggle('all', done === due.length)
+  $('goal').replaceChildren(h('div', { class: 'bars', 'aria-hidden': 'true' }, due.map(x => h('i', { class: `${x.color} ${isDone(x) ? 'on' : ''}` }))),
+    h('b', {}, done === due.length ? 'Alla dagens vanor klara!' : `${done} av ${due.length} vanor klara i dag`))
 }
 
 const REPEAT = { daily: 'varje dag', weekdays: 'vardagar', weekly: 'varje vecka', monthly: 'varje månad' }
@@ -86,7 +92,7 @@ function renderTasks() {
     const when = x.due_date && (x.due_date === t ? '' : x.due_date === add(t, 1) ? 'i morgon' : day(x.due_date, { weekday: 'short', day: 'numeric', month: 'short' }))
     const meta = [[when, x.due_time].filter(Boolean).join(' '), REPEAT[x.repeat], x.notes].filter(Boolean).join(' · ')
     return h('div', { class: x.done_at ? 'task done' : 'task' },
-      h('button', { class: 'check', role: 'checkbox', 'aria-checked': x.done_at ? 'true' : 'false', 'aria-label': x.title, 'data-k': `t${x.id}`, onclick: () => act('toggleTask', x.id, !x.done_at) }),
+      h('button', { class: 'check', role: 'checkbox', 'aria-checked': x.done_at ? 'true' : 'false', 'aria-label': x.title, 'data-k': `t${x.id}`, onclick: async e => { const spot = h('i'), b = e.currentTarget.getBoundingClientRect(); spot.getBoundingClientRect = () => b; if (await act('toggleTask', x.id, !x.done_at) && !x.done_at) { buzz(25); burst(spot, ['c0', 'c1', 'c2', 'c3'], 12, 70) } } }),
       h('button', { class: 'open', disabled: !!x.done_at, onclick: () => openTask(x) }, x.title, meta && h('small', {}, meta)))
   }
   const done = S.tasks.filter(x => x.done_at).sort((a, b) => b.done_at - a.done_at)
@@ -101,20 +107,98 @@ const cell = (x, d) => (x.kind === 'avoid' && x.logs[d] === 0 ? 'miss' : !x.logs
 const CELL = { on: 'klart', part: 'påbörjat', '': 'inte gjort' }
 const AVOID = { on: 'klarade det', miss: 'missade', '': 'inte ibockat' }
 const say = (x, c) => (x.kind === 'avoid' ? AVOID : CELL)[c]
+const isDone = x => cell(x, S.today) === 'on'
+/** Dagens mål: dagliga vanor, plus veckovanor som gjorts i dag. Vilodagar ska inte kosta något. */
+const dueToday = () => S.habits.filter(x => !x.archived && (x.per_week >= 7 || isDone(x)))
+const isDaily = x => x.streakUnit === 'dagar'
+const unit = (x, n) => (isDaily(x) ? plural(n, 'dag', 'dagar') : plural(n, 'vecka', 'veckor'))
+const fresh = x => S.habits.find(y => y.id === x.id)
+
 async function log(x, date, value) {
   if (x.kind === 'gym') gymDate = value ? date : null
-  await act('log', x.id, date, value)
+  const allBefore = dueToday().every(isDone)
+  if (await act('log', x.id, date, value)) celebrate(x, date, allBefore)
 }
-async function cycle(x, date) {
-  if (!await act('cycleAvoid', x.id, date)) return
-  const now = S.habits.find(y => y.id === x.id), { last } = milestone(now.streak)
-  if (cell(now, date) === 'miss') return toast('Markerad som missad. Tryck en gång till för att ta bort.')
-  if (cell(now, date) === '') return toast('Markeringen är borttagen.')
-  $('toast').hidden = true
-  if (last > milestone(x.streak).last) toast(`${last} dagar i rad. Starkt jobbat!`)
+/** x är vanan före ändringen. Firar bara när en dag just blivit klar. */
+function celebrate(x, date, allBefore) {
+  const now = fresh(x)
+  if (cell(now, date) !== 'on' || cell(x, date) === 'on') return
+  const key = k => document.querySelector(`#habits-today [data-k="${k}"]`)
+  const button = key(`h${x.id}`), card = button?.closest('.habit')
+  pop(key(`h${x.id}-${date}`)?.lastChild)
+  if (now.streak > x.streak) pop(card?.querySelector('.count b'))
+  buzz(25)
+  const { last } = milestone(now.streak)
+  if (isDaily(now) && last > milestone(x.streak).last) return win(now, last)
+  if (date !== S.today) return burst(key(`h${x.id}-${date}`), [x.color], 8, 50)
+  flood(card, button)
+  burst(button, [x.color, 'ink'], 20)
+  if (!allBefore && dueToday().length > 1 && dueToday().every(isDone)) {
+    buzz([40, 60, 40, 60, 90])
+    pop($('goal').querySelector('b'))
+    setTimeout(() => burst($('goal'), dueToday().map(y => y.color), 60, 240), 350)
+  } else if (!isDaily(now) && now.thisWeek === now.per_week) toast(`Veckans mål klart: ${now.per_week} av ${now.per_week}.`)
 }
-/** Avstå: hur långt det är till nästa milstolpe. */
-function milestoneRow(x) {
+function win(x, days) {
+  $('win-dialog').className = x.color
+  $('win-count').textContent = days
+  $('win-text').textContent = `dagar i rad: ${x.name}`
+  $('win-next').textContent = `Nästa mål är ${milestone(days).next} dagar.`
+  $('win-dialog').showModal()
+  buzz([60, 60, 60, 60, 200])
+  pop($('win-count'))
+  const colors = ['ink', 'paper', 'c0', 'c2', 'c4']
+  burst($('win-count'), colors, 60, 260)
+  setTimeout(() => { if ($('win-dialog').open) burst($('win-count'), colors, 40, 190) }, 450)
+}
+
+// Ett tryck i taget, så att ett snabbt dubbeltryck ser det första tryckets resultat
+let queue = Promise.resolve()
+const tapAvoid = (x, date) => { queue = queue.then(() => avoid(x.id, date)).catch(e => toast(e.message)) }
+async function avoid(id, date) {
+  const x = S.habits.find(y => y.id === id), c = x && cell(x, date)
+  if (!x || document.querySelector('dialog[open]')) return
+  if (c === 'on') return openMiss(x, date)
+  const allBefore = dueToday().every(isDone)
+  if (!await act('markAvoid', id, date, c === 'miss' ? null : 1)) return
+  if (c === 'miss') toast('Markeringen är borttagen.'); else celebrate(x, date, allBefore)
+}
+let miss = null
+function openMiss(x, date) {
+  sweep()
+  const { before, after } = missCost(x, S.today, date)
+  miss = { x, date, before, after }
+  const d = $('miss-dialog')
+  d.className = x.color
+  $('miss-count').textContent = before
+  $('miss-heading').textContent = before > after ? `Bryta ${unit(x, before)} i rad?` : 'Markera som missad?'
+  $('miss-text').textContent = before <= after ? `${x.name}, ${long(date)}. Din nuvarande svit påverkas inte.`
+    : after ? `${x.name}: missade du ${long(date)} blir bara ${unit(x, after)} kvar.`
+      : `${x.name}: du har hållit sedan ${long(add(S.today, -before))}. Allt det börjar om från noll.`
+  $('miss-hint').textContent = 'Knappen måste hållas in hela vägen.'
+  $('miss-ask').hidden = false
+  $('miss-after').hidden = true
+  d.showModal()
+  $('miss-keep').focus()
+}
+async function breakStreak() {
+  const { x, date, before, after } = miss
+  if (!await act('markAvoid', x.id, date, 0)) return $('miss-dialog').close()
+  $('miss-ask').hidden = true
+  $('miss-dialog').classList.add('broken')
+  if (before > after) await shatter($('miss-count'))
+  $('miss-count').textContent = fresh(x).streak
+  $('miss-heading').textContent = before > after ? `${unit(x, before - after)} borta` : 'Markerad som missad'
+  $('miss-text').textContent = before > after ? `Ditt rekord är ${unit(x, fresh(x).best)}. Det tar lika lång tid att komma dit igen.` : ''
+  $('miss-after').hidden = false
+  $('miss-close').focus()
+}
+/** Hur långt det är till nästa mål: milstolpen, eller veckans pass. */
+function goalRow(x) {
+  if (!isDaily(x)) {
+    return h('div', { class: 'mile' }, h('progress', { max: x.per_week, value: Math.min(x.thisWeek, x.per_week), 'aria-label': 'Veckans mål' }),
+      h('span', { class: 'muted' }, `${x.thisWeek} av ${x.per_week} den här veckan`))
+  }
   const { last, next } = milestone(x.streak)
   return h('div', { class: 'mile' }, h('progress', { max: next - last, value: x.streak - last, 'aria-label': `Mot ${next} dagar` }),
     h('span', { class: 'muted' }, `${plural(next - x.streak, 'dag', 'dagar')} kvar till ${next}`))
@@ -129,27 +213,37 @@ function gymRow(x) {
     h('div', {}, GYM_TYPES.map(t => h('button', { 'aria-pressed': String(chosen.includes(t)), 'data-k': `g${x.id}-${t}`, onclick: () => act('gymType', x.id, d, t) }, t))))
 }
 function streakText(x) {
-  const unit = n => (x.streakUnit === 'veckor' ? plural(n, 'vecka', 'veckor') : plural(n, 'dag', 'dagar'))
-  const goal = x.per_week < 7 ? `${x.thisWeek} av ${x.per_week} den här veckan` : ''
-  const run = x.streak ? `${unit(x.streak)} i rad${x.best > x.streak ? `, längst ${x.best}` : ''}` : x.best ? `Längst ${unit(x.best)}` : ''
+  const goal = isDaily(x) ? '' : `${x.thisWeek} av ${x.per_week} den här veckan`
+  const run = x.streak ? `${unit(x, x.streak)} i rad${x.best > x.streak ? `, längst ${x.best}` : ''}` : x.best ? `Längst ${unit(x, x.best)}` : ''
   return [goal, run].filter(Boolean).join(' · ') || 'Börja i dag'
 }
+const isLost = x => x.lost > 1 && !isDone(x)
+function status(x) {
+  if (isLost(x)) return `Du tappade ${unit(x, x.lost)}. Börja om.`
+  if (atRisk(x, S.today, new Date().getHours())) return isDaily(x) ? `Bocka i före midnatt, annars bryts ${unit(x, x.streak)}` : `Du behöver varje dag som är kvar för att rädda ${unit(x, x.streak)}`
+  const left = isDaily(x) ? 0 : x.per_week - x.thisWeek
+  if (left > 0 && x.thisWeek) return `${left} till så är veckan klar`
+  if (x.streak && x.streak >= x.best) return x.streak > 1 ? 'Din längsta svit hittills' : 'Bra start'
+  return x.best ? `Rekord: ${unit(x, x.best)}` : 'Börja i dag'
+}
 function habitRow(x) {
-  const t = S.today, v = x.logs[t] ?? 0, simple = x.kind !== 'do' || (x.target === 1 && !x.unit)
-  const control = x.kind === 'avoid'
-    ? h('button', { class: `check ${cell(x, t)}`, 'aria-label': `${x.name} i dag: ${say(x, cell(x, t))}. Tryck en gång för klarat, två för missat.`, 'data-k': `h${x.id}`, onclick: () => cycle(x, t) })
-    : simple
-      ? h('button', { class: 'check', role: 'checkbox', 'aria-checked': v ? 'true' : 'false', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, v ? 0 : 1) })
-      : h('div', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: v || null, placeholder: '0', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`,
-        onchange: e => log(x, t, Number(e.target.value) || 0) }), h('span', { class: 'muted' }, `av ${nf(x.target)} ${x.unit}`))
-  return h('div', { class: 'habit' },
-    h('div', { class: 'htop' }, h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, streakText(x))), control),
+  const t = S.today, c = cell(x, t), amount = x.kind === 'do' && (x.target !== 1 || x.unit)
+  const risk = atRisk(x, t, new Date().getHours())
+  const check = x.kind === 'avoid'
+    ? h('button', { class: `check ${c}`, 'aria-label': `${x.name} i dag: ${say(x, c)}. Tryck en gång för klarat, en gång till om du missade.`, 'data-k': `h${x.id}`, onclick: () => tapAvoid(x, t) })
+    : h('button', { class: 'check', role: 'checkbox', 'aria-checked': c === 'on' ? 'true' : 'false', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, c === 'on' ? 0 : x.target) })
+  return h('div', { class: `habit ${x.color} ${c === 'on' ? 'done' : isLost(x) ? 'lost' : risk ? 'risk' : ''}` },
+    h('div', { class: 'htop' },
+      h('div', { class: 'count' }, h('b', {}, String(x.streak)), h('small', {}, isDaily(x) ? (x.streak === 1 ? 'dag' : 'dagar') : x.streak === 1 ? 'vecka' : 'veckor')),
+      h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, status(x))), check),
+    amount && h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: x.logs[t] || null, placeholder: '0', 'aria-label': `${x.name}: ${x.unit || 'antal'} i dag`, 'data-k': `a${x.id}`,
+      onchange: e => log(x, t, Number(e.target.value) || 0) }), `av ${nf(x.target)} ${x.unit} i dag`),
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
       const d = add(t, i - 6 - back * 7), c = cell(x, d)
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
-        onclick: () => (x.kind === 'avoid' ? cycle(x, d) : log(x, d, c === 'on' ? 0 : x.target)) },
+        onclick: () => (x.kind === 'avoid' ? tapAvoid(x, d) : log(x, d, c === 'on' ? 0 : x.target)) },
       day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : c === 'miss' ? '✕' : String(parse(d).getDate())))
-    })), x.kind === 'avoid' && milestoneRow(x), x.kind === 'gym' && gymRow(x))
+    })), goalRow(x), x.kind === 'gym' && gymRow(x))
 }
 function renderHabits() {
   const active = S.habits.filter(x => !x.archived)
@@ -164,7 +258,7 @@ function renderHabits() {
     const counted = days.map(d => cell(x, d))
     const hits = counted.filter(c => c === 'on').length
     const sum = `${plural(hits, 'dag', 'dagar')} klara`
-    return h('div', { class: 'habit' },
+    return h('div', { class: `habit ${x.color}` },
       h('div', { class: 'htop' }, h('div', {}, h('div', { class: 'name' }, x.name + (x.archived ? ' (arkiverad)' : '')), h('div', { class: 'muted' }, streakText(x))),
         h('button', { onclick: () => openHabit(x), 'aria-label': `Ändra ${x.name}` }, 'Ändra')),
       h('div', { class: 'grid12', role: 'img', 'aria-label': `${sum} de senaste 16 veckorna` }, days.map((d, i) => h('i', { class: counted[i], title: `${short(d)}: ${say(x, counted[i])}${x.kind === 'do' && x.logs[d] && x.unit ? ` (${nf(x.logs[d])} ${x.unit})` : ''}` }))),
@@ -272,6 +366,10 @@ function openHabit(x = null) {
   $('habit-dialog').showModal()
 }
 const on = (id, type, fn) => $(id).addEventListener(type, fn)
+holdButton($('miss-break'), {
+  time: () => Math.min(4000, 1200 + miss.before * 100), shake: $('miss-count'), done: breakStreak,
+  short: () => { $('miss-hint').textContent = 'Du släppte. Sviten är kvar.' },
+})
 const submit = (id, fn) => on(id, 'submit', e => { e.preventDefault(); fn(e.target.querySelector('.error')) })
 
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close())

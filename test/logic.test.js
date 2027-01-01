@@ -27,7 +27,7 @@ test('daglig vana: dagen i dag bryter inte sviten', () => {
 
 test('veckomål räknas i veckor', () => {
   const s = habitStats({ kind: 'do', target: 1, per_week: 2 }, logs('2026-12-08', '2026-12-10', '2026-12-15', '2026-12-20', T), T)
-  assert.deepEqual(s, { streak: 2, best: 2, streakUnit: 'veckor', thisWeek: 1 })
+  assert.deepEqual(s, { streak: 2, best: 2, lost: 0, streakUnit: 'veckor', thisWeek: 1 })
   assert.equal(weekStart('2026-12-20'), '2026-12-14')
 })
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { actions as a, empty, parseBackup, view } from '../docs/model.js'
-import { milestone } from '../docs/logic.js'
+import { atRisk, milestone, missCost } from '../docs/logic.js'
 import { parseExport, storeExport } from '../docs/opengym.js'
 
 const T = '2026-12-31' // torsdag
@@ -107,13 +107,32 @@ test('gymlogg: typer per dag, följer med bocken och syns bland passen', () => {
   assert.throws(() => a.gymType(d, T, 1, T, 'Annat'))
 })
 
-test('avstå: ett tryck klarat, två missat, tre tomt', () => {
-  const d = empty(T), tap = date => a.cycleAvoid(d, T, 3, date)
+test('avstå: klarat, missat och tomt', () => {
+  const d = empty(T), mark = (v, date = T) => a.markAvoid(d, T, 3, date, v)
   a.addHabit(d, T, { name: 'X', kind: 'avoid', start_date: '2026-12-28' })
-  tap(T); assert.deepEqual(avoid(d, T), [4, 4])
-  tap(T); assert.deepEqual([d.habits[2].logs[T], ...avoid(d, T)], [0, 0, 3]) // missat i dag bryter direkt
-  tap(T); assert.deepEqual([T in d.habits[2].logs, ...avoid(d, T)], [false, 3, 3])
-  tap('2026-12-29'); assert.deepEqual(avoid(d, T), [1, 1]) // redan klarad dag blir missad
-  assert.throws(() => tap('2027-01-01'))
-  assert.throws(() => a.cycleAvoid(d, T, 1, T))
+  const h = () => view(d, T).habits.find(x => x.id === 3)
+  mark(1); assert.deepEqual([...avoid(d, T), h().lost], [4, 4, 0])
+  assert.deepEqual(missCost(h(), T, T), { before: 3, after: 0 }) // dagen i dag är inte vunnen än
+  assert.deepEqual(missCost(h(), T, '2026-12-29'), { before: 4, after: 2 })
+  mark(0); assert.deepEqual([...avoid(d, T), h().lost], [0, 3, 3]) // missat i dag bryter direkt
+  mark(null); assert.deepEqual([T in d.habits[2].logs, ...avoid(d, T)], [false, 3, 3])
+  mark(0, '2026-12-29'); assert.deepEqual(avoid(d, T), [1, 1]) // i dag är tom, den 30:e är kvar
+  assert.deepEqual(missCost(h(), T, '2026-12-28'), { before: 1, after: 1 })
+  assert.throws(() => mark(1, '2027-01-01'))
+  assert.throws(() => mark(2))
+  assert.throws(() => a.markAvoid(d, T, 1, T, 1))
+})
+
+test('tappad svit och svit i fara', () => {
+  const d = empty(T), get = id => view(d, T).habits.find(x => x.id === id)
+  for (const x of ['2026-12-27', '2026-12-28', '2026-12-29']) a.log(d, T, 2, x, 1)
+  assert.deepEqual([get(2).streak, get(2).lost], [0, 3])
+  a.log(d, T, 2, '2026-12-30', 1)
+  assert.deepEqual([get(2).lost, atRisk(get(2), T, 17), atRisk(get(2), T, 18)], [0, false, true])
+  a.log(d, T, 2, T, 1)
+  assert.equal(atRisk(get(2), T, 23), false)
+  // Gym 3 ggr/vecka. T är torsdag: fyra dagar kvar med i dag
+  for (const x of ['2026-12-21', '2026-12-22', '2026-12-23']) a.log(d, T, 1, x, 1)
+  assert.equal(atRisk(get(1), T, 12), false)
+  assert.equal(atRisk(view(d, '2027-01-01').habits.find(x => x.id === 1), '2027-01-01', 12), true)
 })

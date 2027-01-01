@@ -6,6 +6,8 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--plane);color:var(--ink);font:16px/1.5 Hanken,system-ui,sans-serif;overflow-x:clip}
+/* Varje vana har sin egen färg. Alla är ljusa nog för svart text. */
+.c0{--c:#ff9d4d}.c1{--c:#62c6ff}.c2{--c:#ff8cc3}.c3{--c:#55e0a0}.c4{--c:#bba3ff}.c5{--c:#ff8577}.ink{--c:var(--ink)}.paper{--c:#fff}
 h1,h2,h3,p{margin:0}
 h1{font-size:clamp(30px,5vw,52px);line-height:1.05;font-weight:600;letter-spacing:-.02em}
 h1::first-letter{text-transform:uppercase}
@@ -28,7 +30,7 @@ nav a[aria-current]{background:light-dark(#191919,#ffe600);color:light-dark(#fff
 .week i.on{background:light-dark(#191919,#ffe600)}
 .cta{grid-column:span 3;align-self:center;max-width:46ch}
 .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
-.panel{background:var(--surface);padding:24px;border-radius:8px}
+.panel{background:var(--surface);padding:24px;border-radius:18px}
 .head{display:flex;justify-content:space-between;align-items:center;gap:12px}
 button,input,select,textarea{font:inherit;color:inherit;min-height:44px;border-radius:6px;border:1px solid var(--axis);background:var(--surface);padding:8px 12px}
 input,select,textarea{width:100%}
@@ -72,29 +74,77 @@ h3+.task{margin-top:6px}
 .done .open{color:var(--ink2);text-decoration:line-through}
 .habit{padding-block:18px;border-top:1px solid var(--line)}
 .habit:first-child{border:0}
+.habits>.head{padding:0 4px;min-height:60px}
+.habits .empty,.habits>.muted{padding:16px 4px}
+#habits-today{display:grid;gap:12px;margin-top:8px}
+#habits-today .habit{position:relative;isolation:isolate;overflow:hidden;border:0;border-radius:18px;padding:16px;background:color-mix(in srgb,var(--c) 20%,var(--surface));--cell:color-mix(in srgb,var(--c) 40%,var(--surface));--bar:var(--c);--on:var(--c);--on-ink:#191919}
+#habits-today .done{--cell:#19191918;--bar:#191919;--on:#191919;--on-ink:#fff;color:#191919}
+#habits-today .done::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--c)}
+#habits-today .done .muted,#habits-today .done label,#habits-today .done .days button{color:#191919}
+#habits-today .done .days .on{color:#fff}
+#habits-today .done .days .miss{background:none;box-shadow:inset 0 0 0 2px #191919}
+/* Bruten svit: färgen rinner ur */
+#habits-today .lost{--cell:color-mix(in srgb,var(--c) 32%,var(--surface));--c:light-dark(#b4b4b0,#5b5b58);background:var(--soft)}
+.lost .count b{color:var(--ink2)}
+.risk .muted:first-of-type,.risk .name+.muted{color:var(--ink);font-weight:600}
+.risk .check::before{animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{50%{transform:scale(1.12);background:var(--c)}}
+.count{text-align:center;min-width:56px}
+.count b{display:block;font-size:46px;line-height:.95;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.count small{font-size:13px}
+#goal{grid-column:1/-1;display:grid;gap:6px}
+#goal b{font-weight:600;justify-self:start}
+.bars{display:flex;gap:4px}
+.bars i{flex:1;height:14px;border-radius:7px;background:light-dark(#1919191f,#ffffff24)}
+.bars .on{background:light-dark(#191919,var(--c))}
+.bit{position:fixed;z-index:9;width:10px;height:10px;border-radius:2px;background:var(--c);pointer-events:none}
+.bit:nth-of-type(3n){border-radius:50%}.bit:nth-of-type(3n+1){width:6px;height:14px}
+#miss-dialog,#win-dialog{text-align:center}
+#miss-dialog[open],#win-dialog[open]{display:grid;gap:12px;justify-items:center}
+#win-dialog{background:var(--c);color:#191919}
+#win-dialog button{background:#191919;color:#fff;width:100%;min-height:52px;margin-top:8px}
+#win-dialog h2{overflow-wrap:anywhere}
+.big b{display:inline-grid;font-size:clamp(110px,36vw,170px);line-height:1;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.big b span{grid-area:1/1;will-change:transform}
+#miss-dialog .big{justify-self:stretch;border-radius:14px;background:var(--c);color:#191919;padding:10px;overflow:hidden;transition:background .6s}
+#miss-dialog.broken .big{background:#2b2b2a;color:#8f8f8c}
+#miss-text{max-width:36ch}
+#miss-ask,#miss-after{display:grid;gap:10px;width:100%;margin-top:6px}
+#miss-ask[hidden],#miss-after[hidden]{display:none}
+#miss-dialog button{min-height:56px}
+.hold{position:relative;overflow:hidden;isolation:isolate;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:var(--danger);border-color:currentColor}
+.hold::before{content:"";position:absolute;inset:0;z-index:-1;background:light-dark(#f3b6b1,#7d211b);transform:scaleX(0);transform-origin:left}
 .htop{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+#habits-today .htop{grid-template-columns:auto 1fr auto}
 .habit .name{font-size:18px;font-weight:600;overflow-wrap:anywhere}
 .mile{display:flex;align-items:center;gap:12px;margin-top:10px}.mile span{white-space:nowrap}
-progress{appearance:none;-webkit-appearance:none;flex:1;height:8px;border:0;border-radius:4px;background:var(--soft);overflow:hidden}
-progress::-webkit-progress-bar{background:var(--soft)}
-progress::-webkit-progress-value{background:light-dark(#191919,#ffe600);border-radius:4px}progress::-moz-progress-bar{background:light-dark(#191919,#ffe600);border-radius:4px}
+progress{appearance:none;-webkit-appearance:none;flex:1;height:10px;border:0;border-radius:5px;background:var(--cell,var(--soft));overflow:hidden}
+progress::-webkit-progress-bar{background:var(--cell,var(--soft))}
+progress::-webkit-progress-value{background:var(--bar,var(--series));border-radius:5px}progress::-moz-progress-bar{background:var(--bar,var(--series));border-radius:5px}
 .types{margin-top:12px}.types>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}.types button{padding-inline:4px}
 .split-bars{display:grid;gap:14px;margin-top:16px}.split-bars div{display:grid;grid-template-columns:90px 1fr 28px;gap:12px;align-items:center}.split-bars b{text-align:right}
 .split-bars progress{width:100%;height:16px}.split-bars progress::-webkit-progress-value{background:var(--series)}.split-bars progress::-moz-progress-bar{background:var(--series)}
 .weeknav{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);white-space:nowrap}.weeknav button{width:44px;padding:0;font-size:22px;line-height:1;color:var(--ink)}
-.amount{display:flex;align-items:center;gap:8px}.amount input{width:84px;text-align:right}
+.amount{display:flex;align-items:center;gap:8px;margin-top:12px}.amount input{width:84px;text-align:right;margin:0}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
-.days button{min-height:44px;padding:0;border:0;font-size:13px;background:var(--soft);color:var(--ink2);border-radius:4px;display:grid;align-content:center;line-height:1.2}
-.days button:hover{outline:2px solid var(--axis)}
-.days .on{background:var(--accent);color:#191919;font-weight:600}
-.days .part{background:linear-gradient(to top,light-dark(#fff3a0,#6b620f) 50%,var(--soft) 50%);color:var(--ink)}
-.days .miss{background:var(--surface);box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink);font-weight:600}
+.days button{position:relative;min-height:46px;padding:0;border:0;font-size:13px;background:var(--cell);color:var(--ink2);border-radius:12px;display:grid;align-content:center;line-height:1.2}
+.days button:hover{background:var(--cell);box-shadow:inset 0 0 0 2px var(--bar)}
+.days button.on{background:var(--on);color:var(--on-ink);font-weight:600}
+/* Dagar i följd länkas ihop till en kedja */
+.days .on+.on::before{content:"";position:absolute;left:-8px;width:12px;top:calc(50% - 6px);height:12px;background:var(--on);z-index:-1}
+.days .part{background:linear-gradient(to top,color-mix(in srgb,var(--c) 55%,var(--surface)) 50%,var(--cell) 50%);color:var(--ink)}
+.days button.miss{background:var(--surface);box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink);font-weight:600}
+.days span{display:block}
 .check.miss::before{content:"✕"}
+#habits-today .check::before{border-width:3px;background:var(--surface);border-color:light-dark(#191919,var(--c))}
+#habits-today .done .check::before{background:#191919;border-color:#191919;color:#fff}
+#habits-today .check:active::before{transform:scale(.85)}
+#habits-today .types button{border-color:transparent;background:var(--cell)}
+#habits-today .types button[aria-pressed=true]{background:var(--on);color:var(--on-ink)}
 .grid12 .miss{background:var(--surface);box-shadow:inset 0 0 0 2px var(--ink)}
-.days button:disabled{opacity:.4;outline:0}
 .grid12{display:grid;grid-template-rows:repeat(7,14px);grid-auto-flow:column;grid-auto-columns:14px;gap:3px;margin-top:14px;overflow-x:auto}
 .grid12 i{border-radius:3px;background:var(--soft)}
-.grid12 .on{background:light-dark(#191919,#ffe600)}.grid12 .part{background:light-dark(#a5a5a2,#7a7010)}
+.grid12 .on{background:var(--c)}.grid12 .part{background:color-mix(in srgb,var(--c) 45%,var(--soft))}
 .legend{display:flex;gap:16px;margin-top:8px}
 #training{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
 .wide{grid-column:1/-1}
@@ -143,7 +193,9 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 20px}le
   nav svg{display:block}
   button,nav a,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   .habit{padding-block:14px}
-  .days{margin-top:8px}
+  #habits-today .habit{padding:14px}
+  .habits>.head{min-height:48px}
+  body:not([data-page=idag]) #goal{display:none}
   .habit .check{width:56px;min-height:52px}.habit .check::before{width:40px;height:40px;font-size:22px}
   .task{grid-template-columns:48px 1fr}.check{min-height:52px}.check::before{width:28px;height:28px}
   #quick .primary{width:48px;padding:0;font-size:26px;line-height:1}
@@ -158,5 +210,6 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 20px}le
   dialog .buttons .primary{flex:1 1 100%}dialog .buttons button{min-height:48px}
   #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 }
-@media(max-width:350px){.weeknav{gap:4px;font-size:13px}.weeknav button{width:38px}.fig b{font-size:19px}#figures{gap:8px}}
+@media(prefers-reduced-motion:reduce){.risk .check::before{animation:none}}
+@media(max-width:350px){.count{min-width:46px}.count b{font-size:38px}#habits-today .htop{gap:8px}.weeknav{gap:4px;font-size:13px}.weeknav button{width:38px}.fig b{font-size:19px}#figures{gap:8px}}
 .pick{margin-top:12px;max-width:420px}.list{margin-top:12px}.chart text.halo{paint-order:stroke;stroke:var(--surface);stroke-width:4px}

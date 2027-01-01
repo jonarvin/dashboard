@@ -25,6 +25,7 @@
       <a href="#installningar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg><span class="wide-only">Inställningar</span><span class="narrow-only">Mer</span></a>
     
     </nav>
+    <div id="goal"></div>
     <div id="figures"></div>
   </header>
 
@@ -43,7 +44,7 @@
         </form>
         <div id="tasks"></div>
       </div>
-      <div class="panel">
+      <div class="habits">
         <div class="head"><h2>Vanor</h2>
           <div class="weeknav"><button id="week-prev" aria-label="Tidigare dagar">‹</button><span id="week-label" aria-live="polite"></span><button id="week-next" aria-label="Senare dagar">›</button></div>
         </div>
@@ -127,10 +128,29 @@
       <div class="row"><label>Mål per dag <input id="habit-target" type="number" min="0.1" step="any" value="1" required></label><label>Enhet <input id="habit-unit" maxlength="20" placeholder="min, sidor …"></label></div>
     </div>
     <div id="week-fields"><label>Dagar per vecka <input id="habit-week" type="number" min="1" max="7" value="7" required></label></div>
-    <div id="avoid-fields" hidden><label>Avstår redan sedan <input id="habit-start" type="date"></label><p class="muted">Dagarna fram till i går bockas i åt dig. Sedan trycker du en gång varje dag du klarat och två gånger om du missat.</p></div>
+    <div id="avoid-fields" hidden><label>Avstår redan sedan <input id="habit-start" type="date"></label><p class="muted">Dagarna fram till i går bockas i åt dig. Sedan trycker du en gång varje dag du klarat. Missade du trycker du en gång till och håller in knappen.</p></div>
     <p class="error" role="alert"></p>
     <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="habit-archive">Arkivera</button><button type="button" id="habit-delete" class="danger">Ta bort</button></div>
   </form>
+</dialog>
+
+<dialog id="miss-dialog" aria-labelledby="miss-heading">
+  <div class="big" aria-hidden="true"><b id="miss-count"></b></div>
+  <h2 id="miss-heading" aria-live="polite"></h2>
+  <p id="miss-text"></p>
+  <div id="miss-ask">
+    <button id="miss-keep" class="primary" data-close>Nej, jag klarade dagen</button>
+    <button id="miss-break" class="hold"><span>Håll in om du missade</span></button>
+    <p id="miss-hint" class="muted" aria-live="polite"></p>
+  </div>
+  <div id="miss-after" hidden><button id="miss-close" class="primary" data-close>Börja om</button></div>
+</dialog>
+
+<dialog id="win-dialog" aria-labelledby="win-text">
+  <div class="big"><b id="win-count"></b></div>
+  <h2 id="win-text"></h2>
+  <p id="win-next"></p>
+  <button class="primary" data-close>Fortsätt</button>
 </dialog>
 
 <div id="toast" role="status" hidden><span></span><button hidden></button></div>

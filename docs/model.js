@@ -93,7 +93,7 @@ export const actions = {
       d.tasks = d.tasks.filter(x => x !== t)
     } else t.done_at = done ? Date.now() : null
   },
-  addHabit(d, today, b) { 
+  addHabit(d, today, b) {
     const h = habitFields(b, today)
     d.habits.push({ id: d.nextId++, ...h, archived: false, logs: h.kind === 'avoid' ? heldSince(h.start_date, today) : {} })
   },
@@ -109,13 +109,12 @@ export const actions = {
     else delete h.logs[date]
     if (!v && h.types) delete h.types[date]
   },
-  /** Avstå: tom -> klarat (1) -> missat (0) -> tom. Läser det sparade värdet, så snabba dubbeltryck räknas rätt. */
-  cycleAvoid(d, today, id, date) {
+  /** Avstå: 1 klarat, 0 missat, null tomt. */
+  markAvoid(d, today, id, date, value) {
     const h = find(d.habits, id)
-    if (h.kind !== 'avoid' || !isDate(date) || date > today) throw new Error('Datumet är ogiltigt.')
-    if (h.logs[date] === undefined) h.logs[date] = 1
-    else if (h.logs[date]) h.logs[date] = 0
-    else delete h.logs[date]
+    if (h.kind !== 'avoid' || !isDate(date) || date > today || ![1, 0, null].includes(value)) throw new Error('Datumet är ogiltigt.')
+    if (value === null) delete h.logs[date]
+    else h.logs[date] = value
   },
   /** Slår av eller på en träningstyp för en gymdag. */
   gymType(d, today, id, date, type) {
@@ -131,9 +130,9 @@ export const workoutDays = d => new Set([...d.workouts.opengym, ...d.workouts.go
 
 export function view(d, today) {
   const auto = workoutDays(d), autoLogs = Object.fromEntries([...auto].map(x => [x, 1]))
-  const habits = d.habits.map(h => {
+  const habits = d.habits.map((h, i) => {
     const logs = h.kind === 'gym' ? { ...autoLogs, ...h.logs } : h.logs
-    return { ...h, logs, ...habitStats(h, new Map(Object.entries(logs)), today) }
+    return { ...h, color: `c${i % 6}`, logs, ...habitStats(h, new Map(Object.entries(logs)), today) }
   }).sort((a, b) => a.archived - b.archived)
   const health = {}
   // openGym sist: en vägning där är inskriven för hand och får vinna

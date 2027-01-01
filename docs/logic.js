@@ -41,12 +41,29 @@ export function habitStats(habit, logs, today) {
   const thisWeek = done.filter(d => d >= monday).length
   const all = runs(days, today, 1)
   // En dag som markerats som missad bryter sviten direkt, även i dag
-  if (habit.kind === 'avoid' && logs.get(today) === 0) all.streak = 0
+  if (habit.kind === 'avoid' && logs.get(today) === 0) Object.assign(all, { streak: 0, lost: runs(days, addDays(today, -1), 1).streak })
   if (habit.per_week >= 7) return { ...all, streakUnit: 'dagar', thisWeek }
   const perWeek = new Map()
   for (const d of done) perWeek.set(weekStart(d), (perWeek.get(weekStart(d)) ?? 0) + 1)
   const weeks = new Set([...perWeek].filter(([, n]) => n >= habit.per_week).map(([w]) => w))
   return { ...runs(weeks, monday, 7), streakUnit: 'veckor', thisWeek }
+}
+
+/** Vad som händer med sviten om date markeras som missad: {before, after} i dagar. */
+export function missCost(habit, today, date) {
+  const logs = new Map(Object.entries(habit.logs)), stats = () => habitStats(habit, logs, today).streak
+  // Dagen i dag är inte slut, så den räknas inte som en redan vunnen dag
+  if (date === today) logs.delete(date)
+  const before = stats()
+  logs.set(date, 0)
+  return { before, after: stats() }
+}
+/** Dagliga vanor: före midnatt. Veckovanor: när varje dag som är kvar av veckan behövs. */
+export function atRisk(habit, today, hour) {
+  if (!habit.streak || habit.logs[today] >= habit.target) return false
+  if (habit.per_week >= 7) return hour >= 18 && habit.logs[today] !== 0
+  const need = habit.per_week - habit.thisWeek
+  return need > 0 && need === 7 - diffDays(weekStart(today), today)
 }
 
 const MILESTONES = [7, 30, 100, 200, 365]
@@ -69,7 +86,8 @@ function runs(set, current, size) {
     best = Math.max(best, run)
     prev = d
   }
-  return { streak, best }
+  // lost: sviten som senast bröts, så länge ingen ny har börjat
+  return { streak, best, lost: streak ? 0 : run }
 }
 
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0)
