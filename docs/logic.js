@@ -90,3 +90,19 @@ function runs(set, current, size) {
   // lost: sviten som senast bröts, så länge ingen ny har börjat
   return { streak, best, lost: streak ? 0 : run }
 }
+
+/** Streck [x, y, x, y, ...] till en mjuk linje genom mittpunkterna. */
+export function strokePath(p) {
+  let d = `M${p[0]} ${p[1]}`
+  for (let i = 2; i < p.length - 2; i += 2) d += `Q${p[i]} ${p[i + 1]} ${(p[i] + p[i + 2]) / 2} ${(p[i + 1] + p[i + 3]) / 2}`
+  return d + (p.length > 2 ? `L${p.at(-2)} ${p.at(-1)}` : 'h.1')
+}
+/** Rör en cirkel vid (x, y) strecket? */
+export function strokeHit({ p, w }, x, y, r) {
+  for (let i = 0; i < p.length; i += 2) {
+    const ax = p[i], ay = p[i + 1], dx = (p[i + 2] ?? ax) - ax, dy = (p[i + 3] ?? ay) - ay
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+    if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r + w / 2) return true
+  }
+  return false
+}

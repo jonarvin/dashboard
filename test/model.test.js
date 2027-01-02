@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { actions as a, empty, parseBackup, view } from '../docs/model.js'
-import { atRisk, milestone, missCost } from '../docs/logic.js'
+import { atRisk, milestone, missCost, strokeHit, strokePath } from '../docs/logic.js'
 
 const T = '2026-12-31' // torsdag
 
@@ -159,4 +159,22 @@ test('block: samma sida skrivs över, tom sida försvinner, nyast först', () =>
   a.saveNote(d, T, { id: 'a', text: ' \n', created: 1 })
   assert.deepEqual(texts(), ['Ny'])
   assert.throws(() => parseBackup(JSON.stringify({ ...d, notes: [{}] }), T), /säkerhetskopia/)
+})
+
+test('block: teckningar sparas, räknas som innehåll och följer med i kopian', () => {
+  const d = empty(T), strokes = [{ c: 'red', w: 7, p: [1, 2, 3, 4.5] }]
+  a.saveNote(d, T, { id: 'a', text: '', created: 1, strokes })
+  assert.deepEqual(view(d, T).notes[0].strokes, strokes)
+  assert.deepEqual(parseBackup(JSON.stringify(d), T), d)
+  const old = structuredClone(d); delete old.notes[0].strokes // sparad innan man kunde rita
+  assert.equal(parseBackup(JSON.stringify(old), T).notes.length, 1)
+  for (const s of [{ c: 'x', w: 1, p: [1, 2] }, { c: 'red', w: 1, p: ['a', 2] }, null]) assert.throws(() => parseBackup(JSON.stringify({ ...d, notes: [{ ...d.notes[0], strokes: [s] }] }), T), /säkerhetskopia/)
+  a.saveNote(d, T, { id: 'a', text: '', created: 1, strokes: [] })
+  assert.equal(d.notes.length, 0)
+})
+
+test('streck: suddgummit träffar mellan punkterna', () => {
+  const s = { w: 4, p: [0, 0, 100, 0] }
+  assert.deepEqual([strokeHit(s, 50, 10, 10), strokeHit(s, 50, 20, 10), strokeHit({ w: 4, p: [5, 5] }, 6, 6, 1)], [true, false, true])
+  assert.equal(strokePath([5, 5]), 'M5 5h.1')
 })

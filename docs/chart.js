@@ -10,7 +10,7 @@ export function h(tag, props = {}, ...kids) {
   el.append(...kids.flat().filter(x => x != null && x !== false))
   return el
 }
-const s = (tag, props, text) => {
+export const s = (tag, props, text) => {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
   for (const [k, v] of Object.entries(props)) el.setAttribute(k, v)
   if (text != null) el.textContent = text

@@ -1,6 +1,6 @@
-import { chart, h } from './chart.js'
+import { chart, h, s as svgEl } from './chart.js'
 import { buzz, burst, flip, flood, holdButton, pop, shatter, sweep, tear } from './fx.js'
-import { atRisk, dayOf, milestone, missCost } from './logic.js'
+import { atRisk, dayOf, milestone, missCost, strokeHit, strokePath } from './logic.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
 import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
 import { read, today, update } from './store.js'
@@ -335,13 +335,14 @@ function renderTraining() {
 
 // ---------- block ----------
 // page är sidan som ligger överst. Den skrivs in i datan först när det står något på den.
-const blank = () => ({ id: crypto.randomUUID(), text: '', created: Date.now() })
+const blank = () => ({ id: crypto.randomUUID(), text: '', strokes: [], created: Date.now() })
+const used = p => !!(p.text.trim() || p.strokes?.length)
 const LINE = 32, DRAFT = 'dashboard-utkast'
 let saveTimer, saving = Promise.resolve()
 function renderNotes() {
   // Det som skrivs just nu är nyare än det sparade
   const saved = page && S.notes.find(n => n.id === page.id)
-  if (!page || (!saved && page.text && !saveTimer)) page = { ...(S.notes[0] ?? blank()) }
+  if (!page || (!saved && used(page) && !saveTimer)) page = { ...(S.notes[0] ?? blank()) }
   else if (saved && !saveTimer && document.activeElement !== $('page-text')) page = { ...saved }
   drawPage()
 }
@@ -353,17 +354,67 @@ function drawPage() {
   $('page-no').textContent = `${Math.max(i, 0) + 1} av ${total}`
   $('page-newer').disabled = i <= 0
   $('page-older').disabled = i + 1 >= S.notes.length
-  $('page-new').disabled = i < 0 && !page.text
-  $('page-tear').hidden = !page.text.trim()
+  pageButtons()
   $('pad').dataset.under = Math.min(3, total - 1 - Math.max(i, 0))
   fit()
+}
+function pageButtons() {
+  $('page-new').disabled = pageIndex() < 0 && !used(page)
+  $('page-tear').hidden = !used(page)
+  $('pen-undo').disabled = past.id !== page.id || !past.list.length
+}
+/** Något på sidan ändrades: lägg undan ett utkast direkt och spara strax. */
+function changed() {
+  try { localStorage.setItem(DRAFT, JSON.stringify(page)) } catch { localStorage.removeItem(DRAFT) } // fullt: ett gammalt utkast får inte ligga kvar
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(savePage, 400)
+  pageButtons()
+}
+
+// Ritandet: streck ligger i ett eget lager över texten. past är ögonblicksbilder av sidan för Ångra.
+let drawing = false, pen = 'ink', thick = false, erasing = false, live = null, past = { id: null, list: [] }
+const strokeEl = s => svgEl('path', { class: `stroke ${s.c}`, d: strokePath(s.p), 'stroke-width': s.w })
+function renderDrawing() {
+  const width = $('paper').clientWidth, strokes = page.strokes ?? [], g = $('drawing').firstElementChild
+  if (!width) return
+  let low = 0
+  for (const { p } of strokes) for (let i = 1; i < p.length; i += 2) low = Math.max(low, p[i])
+  $('paper').style.setProperty('--drawn', `${Math.ceil(low * width / 1000) + 120}px`)
+  g.setAttribute('transform', `scale(${width / 1000})`)
+  g.replaceChildren(...strokes.map(strokeEl), ...(live ? [live.el] : []))
+}
+function remember() {
+  if (past.id !== page.id) past = { id: page.id, list: [] }
+  past.list.push(page.strokes ?? [])
+  if (past.list.length > 100) past.list.shift()
+}
+function setDrawing(on) {
+  drawing = on
+  $('paper').classList.toggle('drawing', on)
+  $('pens').hidden = !on
+  $('draw').textContent = on ? 'Skriv' : 'Rita'
+  if (on) $('page-text').blur()
+  renderPens()
+}
+function renderPens() {
+  for (const b of document.querySelectorAll('[data-pen]')) b.setAttribute('aria-pressed', !erasing && b.dataset.pen === pen)
+  $('pen-thick').setAttribute('aria-pressed', thick)
+  $('pen-erase').setAttribute('aria-pressed', erasing)
+}
+const thumb = strokes => {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+  for (const { p } of strokes) for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]) }
+  const svg = svgEl('svg', { viewBox: `${x0 - 20} ${y0 - 20} ${x1 - x0 + 40} ${y1 - y0 + 40}`, 'aria-hidden': 'true' })
+  svg.append(...strokes.map(strokeEl))
+  return svg
 }
 /** Pappret växer med texten, hela rader i taget. */
 function fit() {
   const box = $('page-text')
-  if (!box.clientWidth) return
+  if (!page || !box.clientWidth) return // datan är inte läst än, eller en annan flik visas
   box.style.height = 'auto'
   box.style.height = `${Math.ceil(box.scrollHeight / LINE) * LINE}px`
+  renderDrawing()
 }
 function savePage() {
   if (!saveTimer) return saving
@@ -388,7 +439,7 @@ function renderPages() {
   const q = $('pages-find').value.trim().toLocaleLowerCase('sv'), hits = S.notes.filter(n => n.text.toLocaleLowerCase('sv').includes(q))
   $('pages').replaceChildren(...(hits.length ? hits.map(n => {
     const [first, ...rest] = n.text.trim().split('\n')
-    return h('button', { onclick: () => { $('pages-dialog').close(); page = { ...n }; drawPage(); scrollTo(0, 0) } }, h('b', {}, first), h('small', {}, [short(dayOf(new Date(n.created))), rest.join(' ').trim()].filter(Boolean).join(' · ')))
+    return h('button', { onclick: () => { $('pages-dialog').close(); page = { ...n }; drawPage(); scrollTo(0, 0) } }, n.strokes?.length && thumb(n.strokes), h('b', {}, first || 'Teckning'), h('small', {}, [short(dayOf(new Date(n.created))), rest.join(' ').trim()].filter(Boolean).join(' · ')))
   }) : [h('p', { class: 'empty' }, q ? 'Inga sidor innehåller det.' : 'Blocket är tomt.')]))
 }
 
@@ -488,21 +539,75 @@ on('sleep-clear', 'click', () => saveNight(null, $('sleep-form').querySelector('
 
 on('page-text', 'input', e => {
   page.text = e.target.value
-  try { localStorage.setItem(DRAFT, JSON.stringify(page)) } catch { /* fullt: den vanliga sparningen gäller ändå */ }
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(savePage, 400)
-  $('page-tear').hidden = !page.text.trim()
-  $('page-new').disabled = pageIndex() < 0 && !page.text
+  changed()
   fit()
 })
 on('page-text', 'blur', savePage)
-on('paper', 'click', e => { if (e.target === $('paper')) $('page-text').focus() })
+on('paper', 'click', e => { if (e.target === $('paper') && !drawing) $('page-text').focus() })
+
+on('draw', 'click', () => setDrawing(!drawing))
+on('pen-thick', 'click', () => { thick = !thick; erasing = false; renderPens() })
+on('pen-erase', 'click', () => { erasing = !erasing; renderPens() })
+for (const b of document.querySelectorAll('[data-pen]')) b.addEventListener('click', () => { pen = b.dataset.pen; erasing = false; renderPens() })
+on('pen-undo', 'click', () => { page.strokes = past.list.pop(); changed(); renderDrawing() })
+
+// Ett finger ritar, två bläddrar i höjdled
+const fingers = new Map()
+let scrolling = false
+const half = n => Math.round(n * 2) / 2
+function penAt(e) {
+  const box = $('drawing').getBoundingClientRect(), k = 1000 / box.width
+  return [half((e.clientX - box.left) * k), half((e.clientY - box.top) * k), k]
+}
+function erase(e) {
+  const [x, y, k] = penAt(e), left = page.strokes.filter(s => !strokeHit(s, x, y, 10 * k))
+  if (left.length === page.strokes.length) return
+  if (!live.hit) { live.hit = true; remember() }
+  page.strokes = left
+  renderDrawing()
+}
+on('drawing', 'pointerdown', e => {
+  if (e.button) return
+  e.preventDefault()
+  fingers.set(e.pointerId, e.clientY)
+  $('drawing').setPointerCapture(e.pointerId)
+  if (fingers.size > 1) { scrolling = true; const hit = live?.hit; live = null; if (hit) changed(); renderDrawing(); return }
+  page.strokes ??= []
+  const [x, y, k] = penAt(e)
+  live = { c: pen, w: half((thick ? 7 : 2.5) * k), p: [x, y] }
+  live.el = erasing ? '' : strokeEl(live)
+  live.erasing = erasing
+  if (erasing) erase(e); else $('drawing').firstElementChild.append(live.el)
+})
+on('drawing', 'pointermove', e => {
+  if (!fingers.has(e.pointerId)) return
+  if (scrolling) { scrollBy(0, (fingers.get(e.pointerId) - e.clientY) / fingers.size); fingers.set(e.pointerId, e.clientY); return }
+  if (!live) return
+  for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+    if (live.erasing) { erase(c); continue }
+    const [x, y, k] = penAt(c)
+    if (Math.hypot(x - live.p.at(-2), y - live.p.at(-1)) >= 1.5 * k) live.p.push(x, y)
+  }
+  if (!live.erasing) live.el.setAttribute('d', strokePath(live.p))
+})
+function penUp(e) {
+  if (!fingers.delete(e.pointerId)) return
+  if (scrolling) { scrolling = fingers.size > 0; return }
+  const s = live
+  live = null
+  if (!s) return
+  if (!s.erasing) { remember(); page.strokes = [...page.strokes, { c: s.c, w: s.w, p: s.p }] }
+  if (!s.erasing || s.hit) changed()
+  renderDrawing()
+}
+on('drawing', 'pointerup', penUp)
+on('drawing', 'pointercancel', penUp)
 on('page-newer', 'click', () => turnTo(S.notes[pageIndex() - 1], 'back'))
 on('page-older', 'click', () => turnTo(S.notes[pageIndex() + 1], 'over'))
 on('page-new', 'click', () => {
   // Skrivbar på en gång: iPhone visar bara tangentbordet om fältet väljs direkt vid trycket
   savePage()
-  flip($('paper'), 'back', () => { page = blank(); drawPage(); $('page-text').focus({ preventScroll: true }) })
+  flip($('paper'), 'back', () => { page = blank(); drawPage(); if (!drawing) $('page-text').focus({ preventScroll: true }) })
 })
 on('page-all', 'click', async () => { await savePage(); $('pages-find').value = ''; renderPages(); $('pages-dialog').showModal() })
 on('pages-find', 'input', renderPages)
@@ -510,7 +615,7 @@ on('page-tear', 'click', async () => {
   await savePage()
   const torn = { ...page }, i = pageIndex()
   await tear($('paper'))
-  if (!await act('saveNote', { ...torn, text: '' })) return
+  if (!await act('saveNote', { ...torn, text: '', strokes: [] })) return
   page = { ...(S.notes[Math.min(i, S.notes.length - 1)] ?? blank()) }
   drawPage()
   toast('Sidan är avriven.', { label: 'Ångra', run: async () => { await savePage(); if (await act('saveNote', torn)) { page = { ...torn }; drawPage() } } })

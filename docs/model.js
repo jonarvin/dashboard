@@ -6,6 +6,8 @@ const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
 const NOT_TRAINING = /WALK|MEDITAT|BREATH|MINDFUL/
 
 export const VERSION = 4
+// Ett streck är {c: färg, w: bredd, p: [x, y, x, y, ...]} där pappret alltid är 1000 brett
+export const PENS = ['ink', 'red', 'blue', 'green']
 export const TYPES = ['Styrka', 'Kondition', 'Sport', 'Rörlighet']
 
 const habit = (id, name, kind, today, rest) => ({ id, name, kind, target: 1, unit: '', per_week: 7, start_date: today, archived: false, logs: {}, ...rest })
@@ -66,7 +68,8 @@ export function parseBackup(text, today) {
   try { d = JSON.parse(text) } catch { throw new Error('Filen är inte en säkerhetskopia.') }
   const ok = [1, 2, 3, 4].includes(d?.v) && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
     d.habits.every(h => h.logs) && d.health?.google && Array.isArray(d.workouts?.google) && d.google &&
-    (d.v < 4 || (Array.isArray(d.notes) && d.notes.every(n => typeof n?.text === 'string' && Number.isFinite(n.created)))) &&
+    (d.v < 4 || (Array.isArray(d.notes) && d.notes.every(n => typeof n?.text === 'string' && Number.isFinite(n.created) &&
+      (n.strokes ?? []).every(s => PENS.includes(s?.c) && Number.isFinite(s.w) && Array.isArray(s.p) && s.p.length > 1 && s.p.every(Number.isFinite))))) &&
     (d.v >= 3 || (d.health.opengym && Array.isArray(d.workouts.opengym)))
   if (!ok) throw new Error('Filen är inte en säkerhetskopia.')
   return migrate(d, today)
@@ -152,11 +155,11 @@ export const actions = {
     else h.logs[date] = value
   },
   /** En sida i blocket. id väljs av sidan, så att snabba sparningar alltid träffar samma. En tom sida finns inte. */
-  saveNote(d, today, { id, text, created }) {
+  saveNote(d, today, { id, text, created, strokes = [] }) {
     const old = d.notes.find(n => n.id === id)
-    if (!text.trim()) d.notes = d.notes.filter(n => n !== old)
-    else if (old) old.text = text
-    else d.notes.push({ id, text, created })
+    if (!text.trim() && !strokes.length) d.notes = d.notes.filter(n => n !== old)
+    else if (old) Object.assign(old, { text, strokes })
+    else d.notes.push({ id, text, created, strokes })
   },
   /** Slår av eller på en träningstyp för en gymdag. */
   gymType(d, today, id, date, type) {
