@@ -61,8 +61,7 @@ export function missCost(habit, today, date) {
 /** Dagliga vanor: före midnatt. Veckovanor: när varje dag som är kvar av veckan behövs. */
 export function atRisk(habit, today, hour) {
   if (!habit.streak || habit.logs[today] >= habit.target) return false
-  // En för kort natt är redan avgjord och går inte att rädda
-  if (habit.per_week >= 7) return hour >= 18 && (habit.kind === 'sleep' ? habit.logs[today] === undefined : habit.logs[today] !== 0)
+  if (habit.per_week >= 7) return hour >= 18 && habit.logs[today] !== 0
   const need = habit.per_week - habit.thisWeek
   return need > 0 && need === 7 - diffDays(weekStart(today), today)
 }
@@ -120,4 +119,35 @@ export function breath(steps, rounds, ms) {
     at -= s * 1000
     from = to
   }
+}
+
+const mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null)
+/** Snittet för n nätter till och med end. Under tre ifyllda nätter säger ett snitt inget. */
+function nightsMean(sleep, end, n) {
+  const l = Array.from({ length: n }, (_, i) => sleep[addDays(end, -i)]).filter(Boolean)
+  return l.length < 3 ? null : mean(l)
+}
+/** Snitt för senaste veckan, och skillnaden mot veckan innan. Minuter, eller null. */
+export function sleepWeek(sleep, today) {
+  const now = nightsMean(sleep, today, 7), before = nightsMean(sleep, addDays(today, -7), 7)
+  return { now, diff: now && before ? Math.round(now - before) : null }
+}
+/** Punkterna i trenden: [{from, to, value, line}]. span är 'natter' (30 st), 'veckor' (12) eller 'manader' (12). */
+export function sleepTrend(sleep, today, span) {
+  if (span === 'natter') {
+    return Array.from({ length: 30 }, (_, i) => addDays(today, i - 29)).map(d => ({ from: d, to: d, value: sleep[d] ?? null, line: nightsMean(sleep, d, 7) }))
+  }
+  return Array.from({ length: 12 }, (_, i) => {
+    let from, to
+    if (span === 'veckor') {
+      from = addDays(weekStart(today), (i - 11) * 7)
+      to = addDays(from, 6)
+    } else {
+      const m = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 + i - 11, iso = n => `${Math.floor(n / 12)}-${String(n % 12 + 1).padStart(2, '0')}-01`
+      from = iso(m)
+      to = addDays(iso(m + 1), -1)
+    }
+    const value = mean(Object.entries(sleep).filter(([d]) => d >= from && d <= to).map(([, v]) => v))
+    return { from, to, value, line: value }
+  })
 }

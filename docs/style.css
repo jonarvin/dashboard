@@ -102,9 +102,17 @@ h3+.task{margin-top:6px}
 #win-dialog{background:var(--c);color:#191919}
 #win-dialog button{background:#191919;color:#fff;width:100%;min-height:52px;margin-top:8px}
 #win-dialog h2{overflow-wrap:anywhere}
-#sleep-sum{font-weight:600}
 #sleep-form .row input{font-size:28px;font-weight:600;min-height:60px}
-.night{margin-top:10px;font-weight:500}
+#sida-idag{grid-template-rows:auto 1fr}#sida-idag .habits{grid-area:1/2/3/3}
+button.fig{min-height:0;padding:0;border:0;border-radius:4px;background:none!important;text-align:left;font-weight:inherit}button.fig b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+#sleep-mean{margin-top:10px;line-height:1.35}#sleep-mean b{display:block;font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-.02em;white-space:nowrap}#sleep-mean span span{display:block;color:var(--ink2)}
+.segment{display:flex;gap:6px;margin-top:14px}.segment button{flex:1;padding-inline:4px}
+#trend{display:block;width:100%;height:210px;margin-top:14px;cursor:pointer;touch-action:manipulation}
+#trend text{fill:var(--ink2);font-size:13px;font-variant-numeric:tabular-nums}#trend .grid{stroke:var(--line)}#trend .cross{stroke:var(--axis);stroke-width:1.5}
+#trend .mean{fill:none;stroke:var(--series);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}#trend .night{fill:var(--series);opacity:.4}#trend .dot{fill:var(--series);stroke:var(--surface);stroke-width:2}
+#trend-info{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;margin-top:6px}
+.tablewrap{max-height:280px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid var(--line)}td:last-child,th:last-child{text-align:right}
 .big b{display:inline-grid;font-size:clamp(110px,36vw,170px);line-height:1;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .big b span{grid-area:1/1;will-change:transform}
 #miss-dialog .big{justify-self:stretch;border-radius:14px;background:var(--c);color:#191919;padding:10px;overflow:hidden;transition:background .6s}
@@ -239,7 +247,8 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 20px}le
   .fig .week{margin-top:5px}.fig .week i{height:6px}
   main{padding-block:12px calc(96px + env(safe-area-inset-bottom))}
   .panel{padding:16px}
-  .todo{order:1}
+  #sida-idag{grid-template-rows:none}#sida-idag .habits{grid-area:auto}
+  .todo{order:1}#sleep{order:2}
   nav{position:fixed;inset:auto 0 0;z-index:4;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
   nav a{display:grid;justify-items:center;gap:1px;padding:5px 2px;font-size:13px;line-height:1.3;border-radius:8px;color:var(--ink2);touch-action:manipulation}
   nav svg{display:block}

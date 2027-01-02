@@ -1,7 +1,8 @@
 import { h, s as svgEl } from './dom.js'
 import { buzz, burst, flip, flood, holdButton, pop, shatter, sweep, tear } from './fx.js'
-import { atRisk, dayOf, milestone, missCost, strokeHit, strokePath } from './logic.js'
+import { atRisk, dayOf, milestone, missCost, sleepTrend, sleepWeek, strokeHit, strokePath } from './logic.js'
 import { stopCalm } from './lugn.js'
+import { drawTrend } from './trend.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
 import { quoteFor } from './citat.js'
 import { read, today, update } from './store.js'
@@ -49,7 +50,7 @@ async function load() {
 }
 function render() {
   const key = document.activeElement?.dataset?.k
-  renderHeader(); renderTasks(); renderHabits(); renderQuote(); renderNotes(); renderSettings()
+  renderHeader(); renderTasks(); renderHabits(); renderSleep(); renderQuote(); renderNotes(); renderSettings()
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true })
 }
 
@@ -58,10 +59,9 @@ function renderHeader() {
   $('date').textContent = long(S.today)
   const fig = (label, value, note) => h('div', { class: 'fig' }, h('b', {}, value), h('small', {}, label), note)
   const out = []
-  if (S.sleep) {
-    const hours = S.sleep.logs[S.today]
-    out.push(fig('sömn i natt', hours ? hm(hours * 60).replace(' min', '') : '–'))
-  }
+  const slept = S.sleep[S.today]
+  out.push(h('button', { class: 'fig', 'data-k': 'night', onclick: () => openNight(S.today) },
+    h('b', {}, slept ? hm(slept).replace(' min', '') : 'Fyll i'), h('small', {}, 'sömn i natt')))
   if (S.gym) {
     const { thisWeek: n, per_week: goal } = S.gym
     out.push(fig('pass i veckan', `${n} av ${goal}`,
@@ -102,8 +102,7 @@ function renderTasks() {
 const cell = (x, d) => (x.kind === 'avoid' && x.logs[d] === 0 ? 'miss' : !x.logs[d] ? '' : x.logs[d] >= x.target ? 'on' : 'part')
 const CELL = { on: 'klart', part: 'påbörjat', '': 'inte gjort' }
 const AVOID = { on: 'klarade det', miss: 'missade', '': 'inte ibockat' }
-const SLEEP = { on: 'nådde målet', part: 'under målet', '': 'inte ifyllt' }
-const say = (x, c) => ({ avoid: AVOID, sleep: SLEEP }[x.kind] ?? CELL)[c]
+const say = (x, c) => (x.kind === 'avoid' ? AVOID : CELL)[c]
 const isDone = x => cell(x, S.today) === 'on'
 /** Dagens mål: dagliga vanor, plus veckovanor som gjorts i dag. Vilodagar ska inte kosta något. */
 const dueToday = () => S.habits.filter(x => !x.archived && (x.per_week >= 7 || isDone(x)))
@@ -190,26 +189,6 @@ async function breakStreak() {
   $('miss-after').hidden = false
   $('miss-close').focus()
 }
-let night = null
-function openNight(x, date) {
-  // Förifyll med natten själv, annars den senaste, för de flesta nätter liknar varandra
-  const last = x.logs[date] ?? Object.entries(x.logs).sort(([a], [b]) => b.localeCompare(a))[0]?.[1] ?? x.target
-  const min = Math.round(last * 60)
-  night = { x, date }
-  $('sleep-heading').textContent = date === S.today ? 'Hur länge sov du i natt?' : `Natten till ${long(date)}`
-  $('sleep-h').value = Math.floor(min / 60)
-  $('sleep-m').value = min % 60
-  $('sleep-clear').hidden = !x.logs[date]
-  $('sleep-form').querySelector('.error').textContent = ''
-  nightSum()
-  $('sleep-dialog').showModal()
-  $('sleep-h').select()
-}
-const typedSleep = () => Number($('sleep-h').value) * 60 + Number($('sleep-m').value)
-function nightSum() {
-  const gap = typedSleep() - Math.round(night.x.target * 60)
-  $('sleep-sum').textContent = gap >= 0 ? `Målet på ${hm(night.x.target * 60)} är klart` : `${hm(-gap)} under målet`
-}
 /** Hur långt det är till nästa mål: milstolpen, eller veckans pass. */
 function goalRow(x) {
   if (!isDaily(x)) {
@@ -240,7 +219,6 @@ function status(x) {
   if (atRisk(x, S.today, new Date().getHours())) return isDaily(x) ? `Bocka i före midnatt, annars bryts ${unit(x, x.streak)}` : `Du behöver varje dag som är kvar för att rädda ${unit(x, x.streak)}`
   const left = isDaily(x) ? 0 : x.per_week - x.thisWeek
   if (left > 0 && x.thisWeek) return `${left} till så är veckan klar`
-  if (x.kind === 'sleep' && cell(x, S.today) === 'part') return `Under målet på ${hm(x.target * 60)} i natt`
   if (x.streak && x.streak >= x.best) return x.streak > 1 ? 'Din längsta svit hittills' : 'Bra start'
   return x.best ? `Rekord: ${unit(x, x.best)}` : 'Börja i dag'
 }
@@ -249,7 +227,6 @@ function habitRow(x) {
   const risk = atRisk(x, t, new Date().getHours())
   const check = x.kind === 'avoid'
     ? h('button', { class: `check ${c}`, 'aria-label': `${x.name} i dag: ${say(x, c)}. Tryck en gång för klarat, en gång till om du missade.`, 'data-k': `h${x.id}`, onclick: () => tapAvoid(x, t) })
-    : x.kind === 'sleep' ? h('button', { class: `check ${c === 'on' ? 'on' : ''}`, 'aria-label': `${x.name} i natt: ${say(x, c)}. Fyll i sömntid.`, 'data-k': `h${x.id}`, onclick: () => openNight(x, t) })
     : h('button', { class: 'check', role: 'checkbox', 'aria-checked': c === 'on' ? 'true' : 'false', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, c === 'on' ? 0 : x.target) })
   return h('div', { class: `habit ${x.color} ${c === 'on' ? 'done' : isLost(x) ? 'lost' : risk ? 'risk' : ''}` },
     h('div', { class: 'htop' },
@@ -257,12 +234,11 @@ function habitRow(x) {
       h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, status(x))), check),
     amount && h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: x.logs[t] || null, placeholder: '0', 'aria-label': `${x.name}: ${x.unit || 'antal'} i dag`, 'data-k': `a${x.id}`,
       onchange: e => log(x, t, Number(e.target.value) || 0) }), `av ${nf(x.target)} ${x.unit} i dag`),
-    x.kind === 'sleep' && x.logs[t] && h('p', { class: 'night' }, `Sov ${hm(x.logs[t] * 60)}`),
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
       const d = add(t, i - 6 - back * 7), c = cell(x, d)
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
-        onclick: () => (x.kind === 'avoid' ? tapAvoid(x, d) : x.kind === 'sleep' ? openNight(x, d) : log(x, d, c === 'on' ? 0 : x.target)) },
-      day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, x.kind === 'sleep' && c ? nf(x.logs[d]) : c === 'on' ? '✓' : c === 'miss' ? '✕' : String(parse(d).getDate())))
+        onclick: () => (x.kind === 'avoid' ? tapAvoid(x, d) : log(x, d, c === 'on' ? 0 : x.target)) },
+      day(d, { weekday: 'short' }).slice(0, 2), h('span', {}, c === 'on' ? '✓' : c === 'miss' ? '✕' : String(parse(d).getDate())))
     })), goalRow(x), x.kind === 'gym' && gymRow(x))
 }
 function renderHabits() {
@@ -281,9 +257,58 @@ function renderHabits() {
     return h('div', { class: `habit ${x.color}` },
       h('div', { class: 'htop' }, h('div', {}, h('div', { class: 'name' }, x.name + (x.archived ? ' (arkiverad)' : '')), h('div', { class: 'muted' }, streakText(x))),
         h('button', { onclick: () => openHabit(x), 'aria-label': `Ändra ${x.name}` }, 'Ändra')),
-      h('div', { class: 'grid12', role: 'img', 'aria-label': `${sum} de senaste 16 veckorna` }, days.map((d, i) => h('i', { class: counted[i], title: `${short(d)}: ${say(x, counted[i])}${x.kind === 'do' && x.logs[d] && x.unit ? ` (${nf(x.logs[d])} ${x.unit})` : x.kind === 'sleep' && x.logs[d] ? ` (${hm(x.logs[d] * 60)})` : ''}` }))),
+      h('div', { class: 'grid12', role: 'img', 'aria-label': `${sum} de senaste 16 veckorna` }, days.map((d, i) => h('i', { class: counted[i], title: `${short(d)}: ${say(x, counted[i])}${x.kind === 'do' && x.logs[d] && x.unit ? ` (${nf(x.logs[d])} ${x.unit})` : ''}` }))),
       h('div', { class: 'muted legend' }, `${sum} de senaste 16 veckorna`))
   }) : [none()]))
+}
+
+// ---------- sömn ----------
+let span = 'natter', picked = null
+/** Fyller i natten till date: den egna tiden, annars den senaste, för de flesta nätter liknar varandra. */
+function fillNight(date) {
+  const last = Object.keys(S.sleep).sort().filter(d => d <= date).at(-1)
+  const min = S.sleep[date] ?? S.sleep[last] ?? 450
+  $('sleep-h').value = Math.floor(min / 60)
+  $('sleep-m').value = min % 60
+  $('sleep-clear').hidden = !S.sleep[date]
+}
+function openNight(date) {
+  $('sleep-date').max = S.today
+  $('sleep-date').value = date
+  fillNight(date)
+  $('sleep-form').querySelector('.error').textContent = ''
+  $('sleep-dialog').showModal()
+  $('sleep-h').select()
+}
+const nightText = p => (span === 'natter' ? `Natten till ${day(p.from, { weekday: 'short', day: 'numeric', month: 'short' })}`
+  : span === 'veckor' ? `${short(p.from)} – ${short(p.to)}` : day(p.from, { month: 'long', year: 'numeric' }))
+function renderSleep() {
+  const all = Object.keys(S.sleep), { now, diff } = sleepWeek(S.sleep, S.today)
+  // Längre perioder visas först när det finns något att visa
+  const older = all.some(d => d <= add(S.today, -30))
+  if (!older) span = 'natter'
+  $('spans').hidden = !older
+  for (const b of $('spans').children) b.setAttribute('aria-pressed', b.dataset.span === span)
+  const points = sleepTrend(S.sleep, S.today, span)
+  if (picked != null && !points[picked]) picked = null
+  $('sleep-mean').hidden = now == null
+  $('sleep-mean').replaceChildren(h('b', {}, hm(now ?? 0)), h('span', {}, 'i snitt senaste veckan',
+    diff == null ? null : h('span', {}, Math.abs(diff) < 5 ? 'Ungefär som veckan innan' : `${hm(Math.abs(diff))} ${diff > 0 ? 'mer' : 'mindre'} än veckan innan`)))
+  const any = points.some(p => p.value != null)
+  $('trend').toggleAttribute('hidden', !any) // egenskapen hidden finns inte på svg
+  $('trend-table').hidden = !any
+  $('sleep-empty').hidden = all.length >= 3
+  $('sleep-empty').textContent = all.length ? 'Efter tre nätter börjar trenden synas.' : 'Fyll i hur länge du sov så växer trenden fram här.'
+  const p = picked == null ? null : points[picked]
+  $('trend-info').hidden = !any
+  $('trend-info').replaceChildren(p ? h('span', {}, h('b', {}, p.value == null ? 'Inte ifyllt' : hm(p.value)), ` ${nightText(p)}`)
+    : h('span', { class: 'muted' }, span === 'natter' ? 'Prickarna är nätter och linjen snittet för sju nätter. Tryck på en natt för att se den.' : span === 'veckor' ? 'Snitt per vecka.' : 'Snitt per månad.'),
+  p && span === 'natter' && h('button', { onclick: () => openNight(p.from) }, p.value == null ? 'Fyll i' : 'Ändra') || '')
+  if (any) drawTrend($('trend'), points.map(x => ({ ...x, tick: span === 'manader' ? day(x.from, { month: 'short' }).replace('.', '') : short(x.from) })), picked)
+  $('trend').setAttribute('aria-valuetext', p ? `${nightText(p)}: ${p.value == null ? 'inte ifyllt' : hm(p.value)}` : 'Ingen vald')
+  $('trend').setAttribute('aria-valuenow', picked ?? points.length - 1)
+  $('trend').setAttribute('aria-valuemax', points.length - 1)
+  $('trend-rows').replaceChildren(...points.filter(x => x.value != null).reverse().map(x => h('tr', {}, h('td', {}, nightText(x)), h('td', {}, hm(x.value)))))
 }
 
 // ---------- citat ----------
@@ -427,9 +452,7 @@ function openTask(x) {
 const kind = () => document.querySelector('[name=kind]:checked').value
 function kindFields() {
   const k = kind()
-  $('do-fields').hidden = !['do', 'sleep'].includes(k)
-  $('unit-field').hidden = k === 'sleep'
-  $('target-label').textContent = k === 'sleep' ? 'Mål per natt, timmar' : 'Mål per dag'
+  $('do-fields').hidden = k !== 'do'
   $('week-fields').hidden = k === 'avoid'
   $('avoid-fields').hidden = k !== 'avoid' || !!editing
 }
@@ -487,15 +510,30 @@ on('habit-delete', 'click', async () => {
   if (confirm(`Ta bort "${editing.name}" och all historik? Arkivera i stället om du vill behålla den.`) && await act('deleteHabit', editing.id)) $('habit-dialog').close()
 })
 
-for (const id of ['sleep-h', 'sleep-m']) on(id, 'input', nightSum)
 const saveNight = async (minutes, error) => {
-  const { x, date } = night, allBefore = dueToday().every(isDone)
-  if (!await act('setSleep', x.id, date, minutes, error)) return
+  if (!await act('setSleep', $('sleep-date').value, minutes, error)) return
   $('sleep-dialog').close()
-  celebrate(x, date, allBefore)
+  if (minutes) pop(document.querySelector('[data-k=night] b'))
 }
-submit('sleep-form', error => saveNight(typedSleep(), error))
+submit('sleep-form', error => saveNight(Number($('sleep-h').value) * 60 + Number($('sleep-m').value), error))
 on('sleep-clear', 'click', () => saveNight(null, $('sleep-form').querySelector('.error')))
+on('sleep-date', 'change', e => { if (e.target.value) fillNight(e.target.value) })
+on('sleep-other', 'click', () => openNight(S.today))
+for (const b of $('spans').children) b.addEventListener('click', () => { span = b.dataset.span; picked = null; renderSleep() })
+const pick = i => { if (i !== picked) { picked = i; renderSleep() } }
+const trendAt = e => {
+  const box = $('trend').getBoundingClientRect(), { left, band } = $('trend').geo ?? {}
+  return band ? Math.max(0, Math.min((span === 'natter' ? 30 : 12) - 1, Math.floor((e.clientX - box.left - left) / band))) : null
+}
+on('trend', 'click', e => pick(trendAt(e)))
+on('trend', 'pointermove', e => { if (e.pointerType === 'mouse') pick(trendAt(e)) })
+on('trend', 'keydown', e => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], n = span === 'natter' ? 30 : 12
+  if (!step) return
+  e.preventDefault()
+  pick(Math.max(0, Math.min(n - 1, (picked ?? n) + step)))
+})
+new ResizeObserver(() => { if (S && !$('sida-idag').hidden) renderSleep() }).observe($('sleep'))
 
 on('page-text', 'input', e => {
   page.text = e.target.value
@@ -588,7 +626,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveP
 addEventListener('pagehide', savePage)
 
 // Byt till giltiga värden i dolda fält, annars stoppar webbläsaren formuläret utan att säga varför
-for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', () => { $('habit-target').value = kind() === 'sleep' ? 7 : 1; if (!editing) $('habit-week').value = kind() === 'gym' ? 3 : 7 })
+for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', () => { $('habit-target').value = 1; if (!editing) $('habit-week').value = kind() === 'gym' ? 3 : 7 })
 
 
 const file = (id, fn) => on(id, 'change', async e => {

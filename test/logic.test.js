@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { habitStats, nextDue, weekStart, breath } from '../docs/logic.js'
+import { habitStats, nextDue, weekStart, breath, sleepTrend, sleepWeek } from '../docs/logic.js'
 
 test('återkommande uppgifter', () => {
   assert.equal(nextDue('2026-12-22', 'daily', '2026-12-22'), '2026-12-23')
@@ -38,4 +38,15 @@ test('andningsövning: steg, nivå, nedräkning och slut', () => {
   assert.deepEqual([at(3999).left, at(4000).text, at(4000).left, at(4000).level], [1, 'ut', 6, 1])
   assert.ok(Math.abs(at(7000).level - .5) < 1e-9)
   assert.deepEqual([at(10_000).text, at(10_000).rounds, at(19_999).done, at(20_000).done], ['in', 1, false, true])
+})
+
+test('sömntrend: snitt, luckor, veckor och månader', () => {
+  const s = { '2026-12-30': 400, '2026-12-31': 420, '2027-01-01': 440, '2026-12-22': 500, '2026-12-23': 500, '2026-12-25': 500 }
+  assert.deepEqual(sleepWeek(s, '2027-01-02'), { now: 420, diff: -80 })
+  assert.deepEqual(sleepWeek({ '2027-01-01': 440 }, '2027-01-02'), { now: null, diff: null })
+  const n = sleepTrend(s, '2027-01-02', 'natter')
+  assert.deepEqual([n.length, n.at(-1), n.at(-2).value, n[0].from], [30, { from: '2027-01-02', to: '2027-01-02', value: null, line: 420 }, 440, '2026-12-04'])
+  assert.deepEqual(sleepTrend(s, '2027-01-02', 'veckor').slice(-2).map(p => [p.from, p.to, p.value]), [['2026-12-21', '2026-12-27', 500], ['2026-12-28', '2027-01-03', 420]])
+  assert.deepEqual(sleepTrend(s, '2027-01-02', 'manader').slice(-2).map(p => [p.from, p.to, p.value]), [['2026-12-01', '2026-12-31', 464], ['2027-01-01', '2027-01-31', 440]])
+  assert.equal(sleepTrend(s, '2027-01-02', 'manader')[0].from, '2026-02-01')
 })

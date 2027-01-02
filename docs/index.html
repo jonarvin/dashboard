@@ -53,6 +53,15 @@
         <div id="habits-today"></div>
         <p id="backup-due" class="muted" hidden>Två veckor utan säkerhetskopia. <a href="#installningar">Spara en</a> så att historiken inte går förlorad.</p>
       </div>
+      <div class="panel" id="sleep">
+        <div class="head"><h2>Sömn</h2><button id="sleep-other">Fyll i</button></div>
+        <p id="sleep-mean"></p>
+        <div id="spans" class="segment" role="group" aria-label="Period"><button data-span="natter">30 nätter</button><button data-span="veckor">Veckor</button><button data-span="manader">Månader</button></div>
+        <p id="sleep-empty" class="empty"></p>
+        <svg id="trend" role="slider" tabindex="0" aria-label="Sömntrend. Bläddra med piltangenterna." aria-valuemin="0"></svg>
+        <div id="trend-info"></div>
+        <details id="trend-table"><summary>Visa som tabell</summary><div class="tablewrap"><table><thead><tr><th>När</th><th>Sömn</th></tr></thead><tbody id="trend-rows"></tbody></table></div></details>
+      </div>
     </section>
 
     <section id="sida-vanor">
@@ -141,10 +150,9 @@
       <label class="radio"><input type="radio" name="kind" value="do" id="habit-do" checked> Göra något</label>
       <label class="radio"><input type="radio" name="kind" value="avoid" id="habit-avoid"> Avstå från något</label>
       <label class="radio"><input type="radio" name="kind" value="gym" id="habit-gym"> Träna</label>
-      <label class="radio"><input type="radio" name="kind" value="sleep" id="habit-sleep"> Sova</label>
     </fieldset>
     <div id="do-fields">
-      <div class="row"><label><span id="target-label">Mål per dag</span> <input id="habit-target" type="number" min="0.1" step="any" value="1" required></label><label id="unit-field">Enhet <input id="habit-unit" maxlength="20" placeholder="min, sidor …"></label></div>
+      <div class="row"><label>Mål per dag <input id="habit-target" type="number" min="0.1" step="any" value="1" required></label><label>Enhet <input id="habit-unit" maxlength="20" placeholder="min, sidor …"></label></div>
     </div>
     <div id="week-fields"><label>Dagar per vecka <input id="habit-week" type="number" min="1" max="7" value="7" required></label></div>
     <div id="avoid-fields" hidden><label>Avstår redan sedan <input id="habit-start" type="date"></label><p class="muted">Dagarna fram till i går bockas i åt dig. Sedan trycker du en gång varje dag du klarat. Missade du trycker du en gång till och håller in knappen.</p></div>
@@ -155,9 +163,9 @@
 
 <dialog id="sleep-dialog" aria-labelledby="sleep-heading">
   <form id="sleep-form">
-    <h2 id="sleep-heading"></h2>
+    <h2 id="sleep-heading">Hur länge sov du?</h2>
+    <label>Natten till <input id="sleep-date" type="date" required></label>
     <div class="row"><label>Timmar <input id="sleep-h" type="number" inputmode="numeric" min="0" max="24" step="1" required></label><label>Minuter <input id="sleep-m" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="0"></label></div>
-    <p id="sleep-sum" aria-live="polite"></p>
     <p class="error" role="alert"></p>
     <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="sleep-clear" class="danger">Ta bort</button></div>
   </form>
