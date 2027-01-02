@@ -3,6 +3,7 @@ import { buzz, burst, flip, flood, holdButton, pop, shatter, sweep, tear } from 
 import { atRisk, dayOf, milestone, missCost, strokeHit, strokePath } from './logic.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
 import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
+import { quoteFor } from './citat.js'
 import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
@@ -48,7 +49,7 @@ async function load() {
 }
 function render() {
   const key = document.activeElement?.dataset?.k
-  renderHeader(); renderTasks(); renderHabits(); renderTraining(); renderNotes(); renderSettings()
+  renderHeader(); renderTasks(); renderHabits(); renderTraining(); renderQuote(); renderNotes(); renderSettings()
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true })
 }
 
@@ -333,6 +334,21 @@ function renderTraining() {
   $('training').replaceChildren(...(shown === 'gym' ? out : health))
 }
 
+// ---------- citat ----------
+const QUOTE_DAYS = 30
+let quoteBack = 0
+function renderQuote() {
+  const date = add(S.today, -quoteBack), q = quoteFor(date), size = q.text.length < 100 ? 'big' : q.text.length < 260 ? 'mid' : ''
+  $('quote-day').textContent = quoteBack === 0 ? 'I dag' : quoteBack === 1 ? 'I går' : short(date)
+  $('quote-text').className = size
+  $('quote-text').replaceChildren(...q.text.split('\n').map(t => h('p', {}, t)))
+  $('quote-name').textContent = q.name
+  $('quote-source').textContent = q.source
+  $('quote-about').textContent = q.about
+  $('quote-next').disabled = !quoteBack
+  $('quote-prev').disabled = quoteBack >= QUOTE_DAYS
+}
+
 // ---------- block ----------
 // page är sidan som ligger överst. Den skrivs in i datan först när det står något på den.
 const blank = () => ({ id: crypto.randomUUID(), text: '', strokes: [], created: Date.now() })
@@ -545,6 +561,8 @@ on('page-text', 'input', e => {
 on('page-text', 'blur', savePage)
 on('paper', 'click', e => { if (e.target === $('paper') && !drawing) $('page-text').focus() })
 
+on('quote-prev', 'click', () => { quoteBack++; renderQuote() })
+on('quote-next', 'click', () => { quoteBack--; renderQuote() })
 on('draw', 'click', () => setDrawing(!drawing))
 on('pen-thick', 'click', () => { thick = !thick; erasing = false; renderPens() })
 on('pen-erase', 'click', () => { erasing = !erasing; renderPens() })
@@ -688,7 +706,7 @@ on('backup', 'click', async () => {
 // ---------- navigering och start ----------
 function route() {
   if (back) { back = 0; renderHabits() }
-  const id = ['idag', 'traning', 'vanor', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
+  const id = ['idag', 'traning', 'vanor', 'citat', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== `sida-${id}`
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   document.body.dataset.page = id

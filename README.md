@@ -16,6 +16,7 @@ Pages från ett privat repo kräver GitHub Pro. Annars behöver repot vara publi
 - **Offline:** efter första besöket öppnas sidan även utan täckning. Finns en ny version visas en knapp för att ladda om.
 - **Säkerhetskopia:** sidan säger till på I dag när det gått 14 dagar sedan den senaste.
 - **Träning** bockas av för hand, eller av sig själv de dagar klockan har ett pass. Promenader räknas inte. Tryck på en dag för att ändra.
+- **Citat** visar ett stycke om dagen av främst stoikerna. Styckena ligger i `docs/citat.js`, översatta från fria engelska utgåvor.
 - **Blocket** sparar medan du skriver och ritar. I ritläget ritar ett finger och två rullar sidan. En avriven sida går att ångra så länge meddelandet syns.
 - **Sömn** fylls i med timmar och minuter, eller hämtas från Fitbit. Natten hör till dagen du vaknar. Egen tid vinner över klockans.
 

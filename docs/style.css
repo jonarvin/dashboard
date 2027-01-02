@@ -179,6 +179,16 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 20px}le
 #toast button{background:#ffe600;color:#191919;border:0}#toast span{padding-right:10px}
 #tip{position:fixed;pointer-events:none;background:#191919;color:#fff;border:1px solid #474747;border-radius:6px;padding:6px 10px;font-size:13px;z-index:6;white-space:nowrap}
 #tip b{display:block;font-size:16px}
+/* Citatet: egeiskt blått med meanderbård */
+#quote{max-width:760px;margin:0 auto;padding:22px 32px;background:light-dark(#14408f,#0f2c66);color:#fff;border-radius:16px;display:flex;flex-direction:column;min-height:min(640px,calc(100dvh - 190px))}
+.meander{display:block;width:100%;height:24px;flex:none}.meander path{fill:none;stroke:#ffe600;stroke-width:2.5}
+.qday{display:flex;align-items:center;justify-content:space-between;margin-top:14px}.qday h2{font-size:16px;font-weight:500;margin:0}
+.qday button{width:44px;padding:0;font-size:22px;line-height:1;background:none;color:#fff;border-color:#ffffff4d}.qday button:hover{background:#ffffff1f}
+#quote-text{margin:auto 0;padding:28px 0;font-size:21px;line-height:1.5;font-weight:500;text-wrap:pretty}
+#quote-text p{margin:0}#quote-text p+p{margin-top:.6em}
+#quote-text.mid{font-size:27px;line-height:1.4}#quote-text.big{font-size:40px;line-height:1.2;font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+#quote figcaption{display:grid;gap:2px;margin-bottom:22px}#quote figcaption b{font-size:18px;color:#ffe600}#quote figcaption small{color:#d3def5;font-size:14px;margin-top:4px}
+.qnote{max-width:760px;margin:12px auto 0;font-size:14px;color:var(--ink2);text-align:center}
 /* Blocket: gult linjerat papper, dubbel marginal, limmad rygg upptill */
 #pad{--paper:light-dark(#fff6a8,#2c2913);--rule:light-dark(#8fb6d8,#4d5a5e);--margin:light-dark(#e2766f,#8c4a45);--gutter:64px;max-width:760px;margin-inline:auto}
 .binding{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:light-dark(#191919,#000);color:#fff;padding:10px 12px;border-radius:12px 12px 0 0}
@@ -222,6 +232,7 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 20px}le
 #pages button>svg{float:right;width:72px;height:48px;margin-left:12px}
 #pages b{font:22px/1.5 Hand,Hanken,sans-serif}#pages small{color:var(--ink2);font-weight:400}
 @media(max-width:860px){
+  #quote{padding:16px 20px}#quote-text{font-size:19px;padding:20px 0}#quote-text.mid{font-size:23px}#quote-text.big{font-size:32px}
   #pad{--gutter:46px}#paper{min-height:max(calc(100dvh - 290px),var(--drawn,0px));padding-right:14px}
   .binding{padding:8px;gap:4px}.binding button{padding-inline:10px}
   .wide-only{display:none}.narrow-only{display:inline}
@@ -236,7 +247,7 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 20px}le
   main{padding-block:12px calc(96px + env(safe-area-inset-bottom))}
   .panel{padding:16px}
   .todo{order:1}
-  nav{position:fixed;inset:auto 0 0;z-index:4;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+  nav{position:fixed;inset:auto 0 0;z-index:4;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
   nav a{display:grid;justify-items:center;gap:1px;padding:5px 2px;font-size:13px;line-height:1.3;border-radius:8px;color:var(--ink2);touch-action:manipulation}
   nav svg{display:block}
   button,nav a,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
