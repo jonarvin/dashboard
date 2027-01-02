@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { actions as a, empty, parseBackup, view } from '../docs/model.js'
 import { atRisk, milestone, missCost } from '../docs/logic.js'
-import { parseExport, storeExport } from '../docs/opengym.js'
 
 const T = '2026-12-31' // torsdag
 
@@ -22,48 +21,64 @@ test('vanor: logga, nollställ, enhet, framtida datum', () => {
   const d = empty(T)
   a.addHabit(d, T, { name: 'Läsa bok', kind: 'do', target: '20', unit: 'min', per_week: '7' })
   const h = () => view(d, T).habits.find(x => x.name === 'Läsa bok')
-  a.log(d, T, 3, T, 25)
+  a.log(d, T, 5, T, 25)
   assert.deepEqual([h().streak, h().unit, h().logs[T]], [1, 'min', 25])
-  a.log(d, T, 3, T, 0)
+  a.log(d, T, 5, T, 0)
   assert.equal(h().streak, 0)
-  assert.throws(() => a.log(d, T, 3, '2027-01-01', 1))
+  assert.throws(() => a.log(d, T, 5, '2027-01-01', 1))
 })
 
-const gymExport = { unit: 'kg', bodyweight: [{ d: '2026-12-28', w: 80.4 }], customEx: [{ id: 'c1', n: 'Egen press' }],
-  workouts: [{ id: 'w1', d: '2026-12-28', name: 'Push', prs: ['c1'], entries: [{ id: 'c1', sets: [{ w: 60, r: 5, done: true }] }] }] }
-
-test('gym: finns från start, bockas för hand och av riktiga styrkepass', () => {
-  const d = empty(T)
-  assert.deepEqual([view(d, T).gym.thisWeek, view(d, T).gym.per_week], [0, 3])
+test('träning: bockas för hand och av alla pass utom promenader', () => {
+  const d = empty(T), g = (type, date) => ({ id: type, type, date, name: type })
+  assert.deepEqual([view(d, T).gym.name, view(d, T).gym.thisWeek, view(d, T).gym.per_week], ['Träning', 0, 3])
   a.log(d, T, 1, T, 1)
-  storeExport(d, gymExport)
-  d.workouts.google = [
-    { id: 'g', type: 'WEIGHTS', date: '2026-12-29', name: 'Styrka', prs: [], entries: [] },
-    { id: 'p', type: 'WALKING', date: '2026-12-30', name: 'Promenad', prs: [], entries: [] }]
-  let v = view(d, T)
-  assert.equal(v.gym.thisWeek, 3) // promenaden räknas inte
-  assert.deepEqual([...v.gymDays].sort(), ['2026-12-28', '2026-12-29', T])
+  d.workouts.google = [g('WEIGHTS', '2026-12-28'), g('RUNNING', '2026-12-29'), g('WALKING', '2026-12-30')]
+  assert.deepEqual([...view(d, T).gymDays].sort(), ['2026-12-28', '2026-12-29', T])
   a.log(d, T, 1, '2026-12-28', 0) // eget nej vinner över passet
   assert.equal(view(d, T).gym.thisWeek, 2)
-  a.log(d, T, 1, '2026-12-28', 1)
-  v = view(d, T)
-  assert.equal(v.gym.thisWeek, 3)
-  assert.deepEqual([v.exercises[0].name, v.exercises[0].points[0].value, v.workouts.find(w => w.id === 'w1').prs[0], v.health.weight['2026-12-28']], ['Egen press', 70, 'Egen press', 80.4])
 })
 
-test('import: ny ersätter, fel fil avvisas', () => {
-  const d = empty(T)
-  storeExport(d, gymExport); storeExport(d, gymExport)
-  assert.equal(d.workouts.opengym.length, 1)
-  assert.throws(() => parseExport('PK\x03\x04'), /zip/)
-  assert.throws(() => parseExport('{"foo":1}'), /träningspass/)
+test('sömn: tider, mål, Fitbit och ta bort', () => {
+  const d = empty(T), s = () => view(d, T).habits.find(x => x.kind === 'sleep')
+  d.health.google.sleep = { '2026-12-29': 450, '2026-12-30': 300 }
+  assert.deepEqual([s().logs['2026-12-29'], s().streak, s().lost], [7.5, 0, 1]) // 5 h räcker inte
+  a.setNight(d, T, 4, '2026-12-30', '23:30', '07:00') // egna tider vinner
+  a.setNight(d, T, 4, T, '00:10', '06:00')
+  assert.deepEqual([s().streak, view(d, T).health.sleep[T], atRisk(s(), T, 20)], [2, 350, false])
+  a.setNight(d, T, 4, T, '23:00', '07:00')
+  assert.equal(s().streak, 3)
+  a.setNight(d, T, 4, '2026-12-30', null, null)
+  assert.equal(s().logs['2026-12-30'], 5) // klockans värde gäller igen
+  assert.throws(() => a.setNight(d, T, 4, T, '23:00', ''), /båda/)
+  assert.throws(() => a.setNight(d, T, 4, T, '23:00', '23:00'), /samma/)
+  assert.throws(() => a.setNight(d, T, 4, '2027-01-01', '23:00', '07:00'))
+  assert.throws(() => a.setNight(d, T, 2, T, '23:00', '07:00'))
+})
+
+// Ett dokument som version 2 av sidan sparade det
+const v2 = () => ({ v: 2, nextId: 4, tasks: [], backupDay: T, habits: [
+  { id: 1, name: 'Gym', kind: 'gym', target: 1, unit: '', per_week: 3, start_date: '2026-12-01', archived: false, logs: { '2026-12-22': 1, '2026-12-23': 0 }, types: { '2026-12-22': ['Ben', 'Överkropp', 'Kondition'] } },
+  { id: 2, name: 'Läsa', kind: 'do', target: 1, unit: '', per_week: 7, start_date: '2026-12-01', archived: false, logs: { '2026-12-30': 1 } },
+  { id: 3, name: 'X', kind: 'avoid', target: 1, unit: '', per_week: 7, start_date: '2026-12-25', archived: false, logs: { '2026-12-30': 1, [T]: 0 } }],
+health: { google: {}, opengym: { weight: { '2026-12-28': 80.4 } } }, workouts: { google: [], opengym: [{ id: 'w', date: '2026-12-21', entries: [] }, { id: 'v', date: '2026-12-23', entries: [] }] },
+names: {}, opengymAt: 1, google: { clientId: '', at: null, error: null, synced: null } })
+
+test('från version 2: inga bockar försvinner när openGym tas bort', () => {
+  const d = parseBackup(JSON.stringify(v2()), T), [gym, read, avoid, med, sleep] = d.habits
+  assert.deepEqual([gym.name, gym.logs, gym.types], ['Träning', { '2026-12-21': 1, '2026-12-22': 1, '2026-12-23': 0 }, { '2026-12-22': ['Styrka', 'Kondition'] }])
+  assert.deepEqual([read.logs, avoid.logs], [v2().habits[1].logs, v2().habits[2].logs])
+  assert.deepEqual([med.id, med.name, sleep.id, sleep.kind, d.nextId, d.v], [4, 'Meditation', 5, 'sleep', 6, 3])
+  assert.deepEqual([d.health, 'names' in d], [{ google: { weight: { '2026-12-28': 80.4 } } }, false])
+  assert.deepEqual(parseBackup(JSON.stringify(d), T), d) // konverteras bara en gång
+  const own = v2(); own.habits[1].name = 'Meditera'
+  assert.equal(parseBackup(JSON.stringify(own), T).habits.length, 4)
 })
 
 test('säkerhetskopia går runt och skräp avvisas', () => {
   const d = empty(T)
   a.log(d, T, 1, T, 1)
   assert.deepEqual(parseBackup(JSON.stringify(d), T), d)
-  for (const bad of ['x', 'null', '{}', JSON.stringify(gymExport)]) assert.throws(() => parseBackup(bad), /säkerhetskopia/)
+  for (const bad of ['x', 'null', '{}', '{"v":2,"habits":[]}']) assert.throws(() => parseBackup(bad), /säkerhetskopia/)
 })
 
 const avoid = (d, today) => { const h = view(d, today).habits.find(x => x.kind === 'avoid'); return [h.streak, h.best] }
@@ -71,17 +86,17 @@ test('avstå: varje klarad dag bockas i', () => {
   const d = empty(T)
   a.addHabit(d, T, { name: 'X', kind: 'avoid', start_date: '2026-12-28' })
   assert.deepEqual(avoid(d, T), [3, 3]) // 28, 29, 30; i dag bockas i för hand
-  a.log(d, T, 3, T, 1)
+  a.log(d, T, 5, T, 1)
   assert.deepEqual(avoid(d, T), [4, 4])
   assert.deepEqual(avoid(d, '2027-01-01'), [4, 4]) // väntar på dagens bock
   assert.deepEqual(avoid(d, '2027-01-02'), [0, 4]) // en dag utan bock bryter
-  a.log(d, '2027-01-02', 3, '2027-01-01', 1) // går att bocka i efteråt
+  a.log(d, '2027-01-02', 5, '2027-01-01', 1) // går att bocka i efteråt
   assert.deepEqual(avoid(d, '2027-01-02'), [5, 5])
 })
 
 test('data från förra versionen: återfall blir obockade dagar', () => {
-  const old = { ...empty(T), v: 1 }
-  old.habits.push({ id: 3, name: 'X', kind: 'avoid', target: 1, unit: '', per_week: 7, start_date: '2026-12-25', archived: false, logs: { '2026-12-28': 1 } })
+  const old = { ...v2(), v: 1 }
+  old.habits.splice(2, 1, { id: 3, name: 'X', kind: 'avoid', target: 1, unit: '', per_week: 7, start_date: '2026-12-25', archived: false, logs: { '2026-12-28': 1 } })
   const d = parseBackup(JSON.stringify(old), T)
   assert.deepEqual(Object.keys(d.habits[2].logs), ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-29', '2026-12-30'])
   assert.deepEqual(avoid(d, T), [2, 3])
@@ -93,29 +108,27 @@ test('milstolpar', () => {
     [[0, 7], [0, 7], [7, 30], [7, 30], [30, 100], [100, 200], [200, 365], [365, 730], [730, 1095]])
 })
 
-test('gymlogg: typer per dag, följer med bocken och syns bland passen', () => {
+test('träningslogg: typer per dag, följer med bocken och syns bland passen', () => {
   const d = empty(T)
   a.log(d, T, 1, T, 1)
-  a.gymType(d, T, 1, T, 'Kondition'); a.gymType(d, T, 1, T, 'Ben')
-  assert.deepEqual(view(d, T).gymTypes[T], ['Ben', 'Kondition'])
+  a.gymType(d, T, 1, T, 'Kondition'); a.gymType(d, T, 1, T, 'Styrka')
+  assert.deepEqual(view(d, T).gymTypes[T], ['Styrka', 'Kondition'])
   a.gymType(d, T, 1, T, 'Kondition')
-  storeExport(d, gymExport)
-  a.gymType(d, T, 1, '2026-12-28', 'Överkropp')
-  assert.deepEqual(view(d, T).workouts.map(w => [w.date, w.name, w.types]), [[T, 'Gym', ['Ben']], ['2026-12-28', 'Push', ['Överkropp']]])
+  assert.deepEqual(view(d, T).workouts.map(w => [w.date, w.name, w.types]), [[T, 'Träning', ['Styrka']]])
   a.log(d, T, 1, T, 0)
   assert.equal(view(d, T).gymTypes[T], undefined)
   assert.throws(() => a.gymType(d, T, 1, T, 'Annat'))
 })
 
 test('avstå: klarat, missat och tomt', () => {
-  const d = empty(T), mark = (v, date = T) => a.markAvoid(d, T, 3, date, v)
+  const d = empty(T), mark = (v, date = T) => a.markAvoid(d, T, 5, date, v)
   a.addHabit(d, T, { name: 'X', kind: 'avoid', start_date: '2026-12-28' })
-  const h = () => view(d, T).habits.find(x => x.id === 3)
+  const h = () => view(d, T).habits.find(x => x.id === 5)
   mark(1); assert.deepEqual([...avoid(d, T), h().lost], [4, 4, 0])
   assert.deepEqual(missCost(h(), T, T), { before: 3, after: 0 }) // dagen i dag är inte vunnen än
   assert.deepEqual(missCost(h(), T, '2026-12-29'), { before: 4, after: 2 })
   mark(0); assert.deepEqual([...avoid(d, T), h().lost], [0, 3, 3]) // missat i dag bryter direkt
-  mark(null); assert.deepEqual([T in d.habits[2].logs, ...avoid(d, T)], [false, 3, 3])
+  mark(null); assert.deepEqual([T in d.habits[4].logs, ...avoid(d, T)], [false, 3, 3])
   mark(0, '2026-12-29'); assert.deepEqual(avoid(d, T), [1, 1]) // i dag är tom, den 30:e är kvar
   assert.deepEqual(missCost(h(), T, '2026-12-28'), { before: 1, after: 1 })
   assert.throws(() => mark(1, '2027-01-01'))

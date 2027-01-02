@@ -61,7 +61,8 @@ export function missCost(habit, today, date) {
 /** Dagliga vanor: före midnatt. Veckovanor: när varje dag som är kvar av veckan behövs. */
 export function atRisk(habit, today, hour) {
   if (!habit.streak || habit.logs[today] >= habit.target) return false
-  if (habit.per_week >= 7) return hour >= 18 && habit.logs[today] !== 0
+  // En för kort natt är redan avgjord och går inte att rädda
+  if (habit.per_week >= 7) return hour >= 18 && (habit.kind === 'sleep' ? habit.logs[today] === undefined : habit.logs[today] !== 0)
   const need = habit.per_week - habit.thisWeek
   return need > 0 && need === 7 - diffDays(weekStart(today), today)
 }
@@ -90,79 +91,6 @@ function runs(set, current, size) {
   return { streak, best, lost: streak ? 0 : run }
 }
 
-const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0)
-const LB = 0.45359237
-const round = (n, d = 1) => Math.round(n * 10 ** d) / 10 ** d
-
-/** openGyms lagrade pass -> vårt format. Allt i kg, bara avklarade arbetsset. */
-export function normalizeWorkout(w, unit) {
-  if (!w || typeof w !== 'object' || w.id == null || !Array.isArray(w.entries)) return null
-  const start = num(w.start) || null, end = num(w.end) || null
-  const date = isDate(w.d) ? w.d : start ? dayOf(new Date(start)) : null
-  if (!date) return null
-  const k = unit === 'lb' ? LB : 1
-  let volume = 0, setCount = 0
-  const entries = []
-  for (const e of w.entries) {
-    if (e?.id == null) continue
-    const sets = []
-    for (const s of Array.isArray(e.sets) ? e.sets : []) {
-      if (!s || (s.phase ? s.phase === 'warmup' : s.warmup === true)) continue
-      const rows = s.sides?.L && s.sides?.R ? [s.sides.L, s.sides.R] : [s]
-      for (const r of rows) {
-        if (!r.done) continue
-        setCount++
-        volume += num(r.w) * num(r.r)
-        if (r.type === 'dropset') for (const d of Array.isArray(r.drops) ? r.drops : []) volume += num(d?.w) * num(d?.r)
-        sets.push({
-          w: round(num(r.w) * k), r: num(r.r),
-          ...(num(s.sec) ? { sec: num(s.sec) } : {}), ...(num(s.min) ? { min: num(s.min) } : {}),
-        })
-      }
-    }
-    if (sets.length) entries.push({ id: String(e.id), sets })
-  }
-  // openGyms eget tal tar hänsyn till saker som hantelpar; använd det när det finns.
-  const total = Number.isFinite(w.vol) && w.vol > 0 ? w.vol : volume
-  return {
-    id: String(w.id), date, name: String(w.name || 'Träningspass').slice(0, 200), start, end,
-    volume: Math.round(total * k), sets: setCount,
-    prs: Array.isArray(w.prs) ? w.prs.map(String) : [], entries,
-  }
-}
-
-/** Utveckling per övning: uppskattat 1RM (Epley) eller flest reps för kroppsviktsövningar. */
-export function exerciseSeries(workouts, nameOf) {
-  const by = new Map()
-  for (const w of [...workouts].sort((a, b) => a.date.localeCompare(b.date))) {
-    for (const e of w.entries) {
-      const x = by.get(e.id) ?? by.set(e.id, { rm: new Map(), reps: new Map(), days: new Set() }).get(e.id)
-      x.days.add(w.date)
-      for (const s of e.sets) {
-        if (s.r > 0) x.reps.set(w.date, Math.max(x.reps.get(w.date) ?? 0, s.r))
-        // Formeln blir opålitlig vid många reps
-        if (s.w > 0 && s.r > 0 && s.r <= 12) {
-          x.rm.set(w.date, Math.max(x.rm.get(w.date) ?? 0, s.r === 1 ? s.w : round(s.w * (1 + s.r / 30))))
-        }
-      }
-    }
-  }
-  return [...by].map(([id, x]) => {
-    const weighted = x.rm.size > 0
-    return {
-      id, name: nameOf(id), metric: weighted ? '1rm' : 'reps', sessions: x.days.size,
-      points: [...(weighted ? x.rm : x.reps)].map(([date, value]) => ({ date, value })),
-    }
-  }).filter(x => x.points.length).sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name))
-}
-
-/** Ett styrkepass kan finnas både i openGym och på klockan. Slå ihop dem i stället för att räkna dubbelt. */
-export function mergeWorkouts(gym, watch) {
-  const out = gym.map(w => ({ ...w }))
-  for (const g of watch) {
-    const twin = out.find(w => w.source === 'opengym' && w.start && w.end && g.start && g.end &&
-      Math.min(w.end, g.end) - Math.max(w.start, g.start) > 0.5 * Math.min(w.end - w.start, g.end - g.start))
-    if (twin) { twin.hr ??= g.hr; twin.kcal ??= g.kcal } else out.push(g)
-  }
-  return out.sort((a, b) => b.date.localeCompare(a.date) || (b.start ?? 0) - (a.start ?? 0))
-}
+const minutes = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+/** Timmar från läggdags till uppvaknande, över midnatt. */
+export const hoursSlept = (bed, wake) => ((minutes(wake) - minutes(bed) + 1440) % 1440) / 60

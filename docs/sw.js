@@ -1,7 +1,7 @@
 // Gör att sidan öppnas utan täckning. Hela versionen hämtas och kontrolleras innan den tas i bruk,
 // så att gamla och nya filer aldrig blandas. VERSION sätts av `npm run version`.
-const VERSION = 'ee58a6dcce27e305'
-const FILES = ['./', 'app.js', 'chart.js', 'fx.js', 'google.js', 'logic.js', 'model.js', 'opengym.js', 'store.js', 'style.css',
+const VERSION = '28aa3c8cb0c506c9'
+const FILES = ['./', 'app.js', 'chart.js', 'fx.js', 'google.js', 'logic.js', 'model.js', 'store.js', 'style.css',
   'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'fonts/hanken-grotesk.woff2']
 const PREFIX = 'dashboard-'
 

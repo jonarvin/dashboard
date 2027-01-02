@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Min dashboard</title>
-<meta http-equiv="content-security-policy" content="default-src 'self'; connect-src 'self' https://health.googleapis.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="content-security-policy" content="default-src 'self'; connect-src 'self' https://health.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffe600" media="(prefers-color-scheme: light)">
@@ -54,7 +54,7 @@
     </section>
 
     <section id="sida-traning">
-      <div id="views" class="segment" role="group" aria-label="Visa" hidden><button data-view="gym">Gym</button><button data-view="health">Hälsa</button></div>
+      <div id="views" class="segment" role="group" aria-label="Visa" hidden><button data-view="gym">Träning</button><button data-view="health">Hälsa</button></div>
       <div id="training"></div>
     </section>
 
@@ -94,11 +94,6 @@
           </form>
         </details>
       </div>
-      <div class="panel">
-        <h2>openGym</h2>
-        <p id="opengym-status" class="status"></p>
-        <label>JSON-export från appen <input id="opengym-file" type="file" accept=".json,application/json"></label>
-      </div>
     </section>
   </main>
 </div>
@@ -122,15 +117,26 @@
     <fieldset><legend>Vad vill du?</legend>
       <label class="radio"><input type="radio" name="kind" value="do" id="habit-do" checked> Göra något</label>
       <label class="radio"><input type="radio" name="kind" value="avoid" id="habit-avoid"> Avstå från något</label>
-      <label class="radio"><input type="radio" name="kind" value="gym" id="habit-gym"> Gymma</label>
+      <label class="radio"><input type="radio" name="kind" value="gym" id="habit-gym"> Träna</label>
+      <label class="radio"><input type="radio" name="kind" value="sleep" id="habit-sleep"> Sova</label>
     </fieldset>
     <div id="do-fields">
-      <div class="row"><label>Mål per dag <input id="habit-target" type="number" min="0.1" step="any" value="1" required></label><label>Enhet <input id="habit-unit" maxlength="20" placeholder="min, sidor …"></label></div>
+      <div class="row"><label><span id="target-label">Mål per dag</span> <input id="habit-target" type="number" min="0.1" step="any" value="1" required></label><label id="unit-field">Enhet <input id="habit-unit" maxlength="20" placeholder="min, sidor …"></label></div>
     </div>
     <div id="week-fields"><label>Dagar per vecka <input id="habit-week" type="number" min="1" max="7" value="7" required></label></div>
     <div id="avoid-fields" hidden><label>Avstår redan sedan <input id="habit-start" type="date"></label><p class="muted">Dagarna fram till i går bockas i åt dig. Sedan trycker du en gång varje dag du klarat. Missade du trycker du en gång till och håller in knappen.</p></div>
     <p class="error" role="alert"></p>
     <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="habit-archive">Arkivera</button><button type="button" id="habit-delete" class="danger">Ta bort</button></div>
+  </form>
+</dialog>
+
+<dialog id="sleep-dialog" aria-labelledby="sleep-heading">
+  <form id="sleep-form">
+    <h2 id="sleep-heading"></h2>
+    <div class="row"><label>Somnade <input id="sleep-bed" type="time" required></label><label>Vaknade <input id="sleep-wake" type="time" required></label></div>
+    <p id="sleep-sum" aria-live="polite"></p>
+    <p class="error" role="alert"></p>
+    <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="sleep-clear" class="danger">Ta bort</button></div>
   </form>
 </dialog>
 

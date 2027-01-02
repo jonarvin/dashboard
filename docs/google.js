@@ -104,7 +104,6 @@ async function exercises(token, from) {
       start: Date.parse(x.interval.startTime), end: Date.parse(x.interval.endTime),
       km: s.distanceMillimeters ? Math.round(s.distanceMillimeters / 1e4) / 100 : null,
       hr: int(s.averageHeartRateBeatsPerMinute) || null, kcal: Math.round(int(s.caloriesKcal)) || null,
-      volume: 0, sets: 0, prs: [], entries: [],
     }
   })
 }

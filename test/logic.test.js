@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { exerciseSeries, habitStats, mergeWorkouts, nextDue, normalizeWorkout, weekStart } from '../docs/logic.js'
+import { habitStats, hoursSlept, nextDue, weekStart } from '../docs/logic.js'
 
 test('återkommande uppgifter', () => {
   assert.equal(nextDue('2026-12-22', 'daily', '2026-12-22'), '2026-12-23')
@@ -31,28 +31,6 @@ test('veckomål räknas i veckor', () => {
   assert.equal(weekStart('2026-12-20'), '2026-12-14')
 })
 
-const raw = {
-  id: 'w1', d: '2026-12-20', start: 1e12, end: 1e12 + 36e5, name: 'Push', prs: ['0025'],
-  entries: [{ id: '0025', sets: [
-    { w: 40, r: 10, done: true, warmup: true }, { w: 80, r: 6, done: true }, { w: 90, r: 5, done: false },
-    { done: true, w: 14, r: 16, sides: { L: { w: 14, r: 10, done: true }, R: { w: 12.5, r: 6, done: true } } },
-  ] }],
-}
-test('openGym-pass: bara avklarade arbetsset, varje sida för sig', () => {
-  const w = normalizeWorkout(raw, 'kg')
-  assert.equal(w.volume, 80 * 6 + 14 * 10 + 12.5 * 6)
-  assert.equal(w.sets, 3)
-  assert.equal(normalizeWorkout({ ...raw, vol: 100 }, 'lb').volume, 45)
-  assert.equal(normalizeWorkout({ id: 1 }), null)
-  const [x] = exerciseSeries([w], () => 'Bänkpress')
-  assert.deepEqual(x.points, [{ date: '2026-12-20', value: 96 }])
-})
-
-test('samma pass från klocka och openGym räknas en gång', () => {
-  const g = { source: 'opengym', date: T, start: 0 + 1000, end: 3_600_000 }
-  const out = mergeWorkouts([g], [
-    { source: 'google', date: T, start: 60_000, end: 3_500_000, hr: 120 },
-    { source: 'google', date: T, start: 9e6, end: 10e6, hr: 140 }])
-  assert.equal(out.length, 2)
-  assert.equal(out.find(w => w.source === 'opengym').hr, 120)
+test('sömn räknas över midnatt', () => {
+  assert.deepEqual([hoursSlept('23:15', '06:45'), hoursSlept('00:30', '08:00'), hoursSlept('22:00', '22:00')], [7.5, 7.5, 0])
 })

@@ -1,6 +1,6 @@
 # Dashboard
 
-En personlig dashboard med uppgifter, vanor (göra, avstå, gymma) och träning. Det är en statisk sida utan server: allt i `docs/` publiceras som det är med GitHub Pages.
+En personlig dashboard med uppgifter, vanor (göra, avstå, träna, sova) och hälsa. Det är en statisk sida utan server: allt i `docs/` publiceras som det är med GitHub Pages.
 
 ## Publicera
 
@@ -15,12 +15,8 @@ Pages från ett privat repo kräver GitHub Pro. Annars behöver repot vara publi
 - **Inga notiser.** En uppgift vars klockslag passerat visas som försenad när du öppnar sidan.
 - **Offline:** efter första besöket öppnas sidan även utan täckning. Finns en ny version visas en knapp för att ladda om.
 - **Säkerhetskopia:** sidan säger till på I dag när det gått 14 dagar sedan den senaste.
-- **Gym** bockas av för hand, eller av sig själv de dagar det finns ett pass från openGym eller ett styrkepass från klockan. Promenader och löpning räknas inte. Tryck på en dag för att ändra.
-- 1RM är uppskattat med Epleys formel från set med högst 12 reps.
-
-## openGym
-
-Exportera allt som JSON i appen och välj filen under Inställningar, openGym. En ny import ersätter den förra. Blir exporten en zip, packa upp den först. Namnen på övningar hämtas från openGyms öppna katalog på GitHub.
+- **Träning** bockas av för hand, eller av sig själv de dagar klockan har ett pass. Promenader räknas inte. Tryck på en dag för att ändra.
+- **Sömn** fylls i med klockslag, eller hämtas från Fitbit. Natten hör till dagen du vaknar. Egna tider vinner över klockans.
 
 ## Google Health (Fitbit)
 

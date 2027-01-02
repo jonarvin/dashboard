@@ -1,6 +1,6 @@
 // Sparar dokumentet i webbläsarens IndexedDB. Läs, ändra och skriv sker i en transaktion,
 // så att två öppna flikar aldrig skriver över varandra.
-import { empty, migrate } from './model.js'
+import { empty, migrate, VERSION } from './model.js'
 import { dayOf } from './logic.js'
 
 const wrap = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
@@ -17,7 +17,7 @@ export const today = () => dayOf(new Date())
 export async function read() {
   const s = (await open()).transaction('doc').objectStore('doc')
   const doc = (await wrap(s.get('doc'))) ?? empty(today())
-  if (doc.v === 2) return doc
+  if (doc.v === VERSION) return doc
   await update(() => {}) // sparar den konverterade datan en gång
   return read()
 }
