@@ -1,5 +1,5 @@
 // All data är ett enda dokument. Här finns reglerna för hur det ändras och visas, utan webbläsarberoenden.
-import { addDays, diffDays, habitStats, hoursSlept, isDate, isTime, nextDue } from './logic.js'
+import { addDays, diffDays, habitStats, isDate, isTime, nextDue } from './logic.js'
 
 const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
 // Klockan loggar promenader och andning av sig själv. De räknas inte som träning.
@@ -134,16 +134,13 @@ export const actions = {
     else delete h.logs[date]
     if (!v && h.types) delete h.types[date]
   },
-  /** Natten hör till dagen man vaknar. Utan tider tas den bort, och klockans värde gäller om det finns. */
-  setNight(d, today, id, date, bed, wake) {
+  /** Natten hör till dagen man vaknar. null tar bort den, och klockans värde gäller om det finns. */
+  setSleep(d, today, id, date, minutes) {
     const h = find(d.habits, id)
     if (h.kind !== 'sleep' || !isDate(date) || date > today) throw new Error('Datumet är ogiltigt.')
-    if (bed == null && wake == null) { delete h.logs[date]; delete h.nights?.[date]; return }
-    if (!isTime(bed) || !isTime(wake)) throw new Error('Fyll i båda klockslagen.')
-    const hours = hoursSlept(bed, wake)
-    if (!hours) throw new Error('Klockslagen är samma.')
-    h.logs[date] = Math.round(hours * 100) / 100
-    h.nights = { ...h.nights, [date]: { bed, wake } }
+    if (minutes === null) { delete h.logs[date]; return }
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Sömntiden ska vara mellan 1 minut och 24 timmar.')
+    h.logs[date] = Math.round(minutes / 60 * 100) / 100
   },
   /** Avstå: 1 klarat, 0 missat, null tomt. */
   markAvoid(d, today, id, date, value) {
@@ -171,7 +168,7 @@ export function view(d, today) {
   const habits = d.habits.map((h, i) => {
     // Det man själv fyllt i vinner över klockan
     const logs = h.kind === 'gym' ? { ...autoLogs, ...h.logs } : h.kind === 'sleep' ? { ...nights, ...h.logs } : h.logs
-    return { ...h, color: `c${i % 6}`, logs, ...habitStats(h, new Map(Object.entries(logs)), today) }
+    return { ...h, color: `c${i % 6}`, logs, ...habitStats(h, new Map(Object.entries(logs)), today), ...(h.kind === 'sleep' ? { own: h.logs } : {}) }
   }).sort((a, b) => a.archived - b.archived)
   const slept = habits.find(h => h.kind === 'sleep' && !h.archived)
   const health = { ...d.health.google }

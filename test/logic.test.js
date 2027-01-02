@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { habitStats, hoursSlept, nextDue, weekStart } from '../docs/logic.js'
+import { habitStats, nextDue, weekStart } from '../docs/logic.js'
 
 test('återkommande uppgifter', () => {
   assert.equal(nextDue('2026-12-22', 'daily', '2026-12-22'), '2026-12-23')
@@ -31,6 +31,3 @@ test('veckomål räknas i veckor', () => {
   assert.equal(weekStart('2026-12-20'), '2026-12-14')
 })
 
-test('sömn räknas över midnatt', () => {
-  assert.deepEqual([hoursSlept('23:15', '06:45'), hoursSlept('00:30', '08:00'), hoursSlept('22:00', '22:00')], [7.5, 7.5, 0])
-})

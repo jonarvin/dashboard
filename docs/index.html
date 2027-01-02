@@ -133,7 +133,7 @@
 <dialog id="sleep-dialog" aria-labelledby="sleep-heading">
   <form id="sleep-form">
     <h2 id="sleep-heading"></h2>
-    <div class="row"><label>Somnade <input id="sleep-bed" type="time" required></label><label>Vaknade <input id="sleep-wake" type="time" required></label></div>
+    <div class="row"><label>Timmar <input id="sleep-h" type="number" inputmode="numeric" min="0" max="24" step="1" required></label><label>Minuter <input id="sleep-m" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="0"></label></div>
     <p id="sleep-sum" aria-live="polite"></p>
     <p class="error" role="alert"></p>
     <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="sleep-clear" class="danger">Ta bort</button></div>

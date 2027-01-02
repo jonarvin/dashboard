@@ -90,7 +90,3 @@ function runs(set, current, size) {
   // lost: sviten som senast bröts, så länge ingen ny har börjat
   return { streak, best, lost: streak ? 0 : run }
 }
-
-const minutes = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
-/** Timmar från läggdags till uppvaknande, över midnatt. */
-export const hoursSlept = (bed, wake) => ((minutes(wake) - minutes(bed) + 1440) % 1440) / 60

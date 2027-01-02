@@ -38,21 +38,20 @@ test('träning: bockas för hand och av alla pass utom promenader', () => {
   assert.equal(view(d, T).gym.thisWeek, 2)
 })
 
-test('sömn: tider, mål, Fitbit och ta bort', () => {
+test('sömn: tid, mål, Fitbit och ta bort', () => {
   const d = empty(T), s = () => view(d, T).habits.find(x => x.kind === 'sleep')
   d.health.google.sleep = { '2026-12-29': 450, '2026-12-30': 300 }
   assert.deepEqual([s().logs['2026-12-29'], s().streak, s().lost], [7.5, 0, 1]) // 5 h räcker inte
-  a.setNight(d, T, 4, '2026-12-30', '23:30', '07:00') // egna tider vinner
-  a.setNight(d, T, 4, T, '00:10', '06:00')
+  a.setSleep(d, T, 4, '2026-12-30', 450) // egen tid vinner
+  a.setSleep(d, T, 4, T, 350)
   assert.deepEqual([s().streak, view(d, T).health.sleep[T], atRisk(s(), T, 20)], [2, 350, false])
-  a.setNight(d, T, 4, T, '23:00', '07:00')
+  a.setSleep(d, T, 4, T, 420)
   assert.equal(s().streak, 3)
-  a.setNight(d, T, 4, '2026-12-30', null, null)
+  a.setSleep(d, T, 4, '2026-12-30', null)
   assert.equal(s().logs['2026-12-30'], 5) // klockans värde gäller igen
-  assert.throws(() => a.setNight(d, T, 4, T, '23:00', ''), /båda/)
-  assert.throws(() => a.setNight(d, T, 4, T, '23:00', '23:00'), /samma/)
-  assert.throws(() => a.setNight(d, T, 4, '2027-01-01', '23:00', '07:00'))
-  assert.throws(() => a.setNight(d, T, 2, T, '23:00', '07:00'))
+  for (const bad of [0, 1441, 7.5, NaN]) assert.throws(() => a.setSleep(d, T, 4, T, bad), /Sömntiden/)
+  assert.throws(() => a.setSleep(d, T, 4, '2027-01-01', 420))
+  assert.throws(() => a.setSleep(d, T, 2, T, 420))
 })
 
 // Ett dokument som version 2 av sidan sparade det

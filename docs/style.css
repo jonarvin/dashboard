@@ -104,8 +104,8 @@ h3+.task{margin-top:6px}
 #win-dialog{background:var(--c);color:#191919}
 #win-dialog button{background:#191919;color:#fff;width:100%;min-height:52px;margin-top:8px}
 #win-dialog h2{overflow-wrap:anywhere}
-#sleep-sum{font-size:20px;font-weight:600}
-#sleep-sum small{display:block;font-size:14px;font-weight:400;color:var(--ink2)}
+#sleep-sum{font-weight:600}
+#sleep-form .row input{font-size:28px;font-weight:600;min-height:60px}
 .night{margin-top:10px;font-weight:500}
 .big b{display:inline-grid;font-size:clamp(110px,36vw,170px);line-height:1;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .big b span{grid-area:1/1;will-change:transform}

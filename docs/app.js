@@ -1,6 +1,6 @@
 import { chart, h } from './chart.js'
 import { buzz, burst, flood, holdButton, pop, shatter, sweep } from './fx.js'
-import { atRisk, hoursSlept, isTime, milestone, missCost } from './logic.js'
+import { atRisk, milestone, missCost } from './logic.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
 import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
 import { read, today, update } from './store.js'
@@ -194,22 +194,23 @@ async function breakStreak() {
 }
 let night = null
 function openNight(x, date) {
-  const known = x.nights?.[date]
-  // Förifyll med senast kända tider, för de flesta nätter liknar varandra
-  const last = known ?? Object.entries(x.nights ?? {}).sort(([a], [b]) => b.localeCompare(a))[0]?.[1] ?? { bed: '23:00', wake: '07:00' }
+  // Förifyll med natten själv, annars den senaste, för de flesta nätter liknar varandra
+  const last = x.logs[date] ?? Object.entries(x.logs).sort(([a], [b]) => b.localeCompare(a))[0]?.[1] ?? x.target
+  const min = Math.round(last * 60)
   night = { x, date }
-  $('sleep-heading').textContent = date === S.today ? 'Hur sov du i natt?' : `Natten till ${long(date)}`
-  $('sleep-bed').value = last.bed
-  $('sleep-wake').value = last.wake
-  $('sleep-clear').hidden = !known
+  $('sleep-heading').textContent = date === S.today ? 'Hur länge sov du i natt?' : `Natten till ${long(date)}`
+  $('sleep-h').value = Math.floor(min / 60)
+  $('sleep-m').value = min % 60
+  $('sleep-clear').hidden = !x.own[date]
   $('sleep-form').querySelector('.error').textContent = ''
   nightSum()
   $('sleep-dialog').showModal()
+  $('sleep-h').select()
 }
+const typedSleep = () => Number($('sleep-h').value) * 60 + Number($('sleep-m').value)
 function nightSum() {
-  const bed = $('sleep-bed').value, wake = $('sleep-wake').value, hours = isTime(bed) && isTime(wake) ? hoursSlept(bed, wake) : 0
-  const gap = hours - night.x.target
-  $('sleep-sum').replaceChildren(...(hours ? [hm(hours * 60), h('small', {}, gap >= 0 ? `Målet på ${hm(night.x.target * 60)} är klart` : `${hm(-gap * 60)} under målet`)] : []))
+  const gap = typedSleep() - Math.round(night.x.target * 60)
+  $('sleep-sum').textContent = gap >= 0 ? `Målet på ${hm(night.x.target * 60)} är klart` : `${hm(-gap)} under målet`
 }
 /** Hur långt det är till nästa mål: milstolpen, eller veckans pass. */
 function goalRow(x) {
@@ -250,7 +251,7 @@ function habitRow(x) {
   const risk = atRisk(x, t, new Date().getHours())
   const check = x.kind === 'avoid'
     ? h('button', { class: `check ${c}`, 'aria-label': `${x.name} i dag: ${say(x, c)}. Tryck en gång för klarat, en gång till om du missade.`, 'data-k': `h${x.id}`, onclick: () => tapAvoid(x, t) })
-    : x.kind === 'sleep' ? h('button', { class: `check ${c === 'on' ? 'on' : ''}`, 'aria-label': `${x.name} i natt: ${say(x, c)}. Fyll i tider.`, 'data-k': `h${x.id}`, onclick: () => openNight(x, t) })
+    : x.kind === 'sleep' ? h('button', { class: `check ${c === 'on' ? 'on' : ''}`, 'aria-label': `${x.name} i natt: ${say(x, c)}. Fyll i sömntid.`, 'data-k': `h${x.id}`, onclick: () => openNight(x, t) })
     : h('button', { class: 'check', role: 'checkbox', 'aria-checked': c === 'on' ? 'true' : 'false', 'aria-label': `${x.name} i dag`, 'data-k': `h${x.id}`, onclick: () => log(x, t, c === 'on' ? 0 : x.target) })
   return h('div', { class: `habit ${x.color} ${c === 'on' ? 'done' : isLost(x) ? 'lost' : risk ? 'risk' : ''}` },
     h('div', { class: 'htop' },
@@ -258,7 +259,7 @@ function habitRow(x) {
       h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, status(x))), check),
     amount && h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: x.logs[t] || null, placeholder: '0', 'aria-label': `${x.name}: ${x.unit || 'antal'} i dag`, 'data-k': `a${x.id}`,
       onchange: e => log(x, t, Number(e.target.value) || 0) }), `av ${nf(x.target)} ${x.unit} i dag`),
-    x.kind === 'sleep' && x.logs[t] && h('p', { class: 'night' }, `Sov ${hm(x.logs[t] * 60)}${x.nights?.[t] ? `, ${x.nights[t].bed} till ${x.nights[t].wake}` : ' enligt Fitbit'}`),
+    x.kind === 'sleep' && x.logs[t] && h('p', { class: 'night' }, `Sov ${hm(x.logs[t] * 60)}${x.own[t] ? '' : ' enligt Fitbit'}`),
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
       const d = add(t, i - 6 - back * 7), c = cell(x, d)
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
@@ -416,15 +417,15 @@ on('habit-delete', 'click', async () => {
   if (confirm(`Ta bort "${editing.name}" och all historik? Arkivera i stället om du vill behålla den.`) && await act('deleteHabit', editing.id)) $('habit-dialog').close()
 })
 
-for (const id of ['sleep-bed', 'sleep-wake']) on(id, 'input', nightSum)
-const saveNight = async (bed, wake, error) => {
+for (const id of ['sleep-h', 'sleep-m']) on(id, 'input', nightSum)
+const saveNight = async (minutes, error) => {
   const { x, date } = night, allBefore = dueToday().every(isDone)
-  if (!await act('setNight', x.id, date, bed, wake, error)) return
+  if (!await act('setSleep', x.id, date, minutes, error)) return
   $('sleep-dialog').close()
   celebrate(x, date, allBefore)
 }
-submit('sleep-form', error => saveNight($('sleep-bed').value, $('sleep-wake').value, error))
-on('sleep-clear', 'click', () => saveNight(null, null, $('sleep-form').querySelector('.error')))
+submit('sleep-form', error => saveNight(typedSleep(), error))
+on('sleep-clear', 'click', () => saveNight(null, $('sleep-form').querySelector('.error')))
 
 // Byt till giltiga värden i dolda fält, annars stoppar webbläsaren formuläret utan att säga varför
 for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', () => { $('habit-target').value = kind() === 'sleep' ? 7 : 1; if (!editing) $('habit-week').value = kind() === 'gym' ? 3 : 7 })
