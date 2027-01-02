@@ -22,6 +22,7 @@
       <a href="#idag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>I dag</a>
       <a href="#traning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Träning</a>
       <a href="#vanor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z"/></svg>Vanor</a>
+      <a href="#block"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12v15H6zM9 3v4M12 3v4M15 3v4M9 12h6M9 16h4"/></svg><span class="wide-only">Anteckningar</span><span class="narrow-only">Block</span></a>
       <a href="#installningar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg><span class="wide-only">Inställningar</span><span class="narrow-only">Mer</span></a>
     
     </nav>
@@ -62,6 +63,20 @@
       <div class="panel">
         <div class="head"><h2>Alla vanor</h2><button id="new-habit" class="primary">Ny vana</button></div>
         <div id="habits-all"></div>
+      </div>
+    </section>
+
+    <section id="sida-block">
+      <div id="pad">
+        <div class="binding">
+          <button id="page-newer" aria-label="Nyare sida">‹</button><span id="page-no" aria-live="polite"></span><button id="page-older" aria-label="Äldre sida">›</button>
+          <button id="page-all">Alla sidor</button><button id="page-new">Ny sida</button>
+        </div>
+        <div id="paper">
+          <p id="page-date"></p>
+          <textarea id="page-text" aria-label="Anteckning" placeholder="Skriv här" maxlength="50000" rows="1"></textarea>
+          <button id="page-tear">Riv av sidan</button>
+        </div>
       </div>
     </section>
 
@@ -138,6 +153,12 @@
     <p class="error" role="alert"></p>
     <div class="buttons"><button class="primary">Spara</button><button type="button" data-close>Avbryt</button><button type="button" id="sleep-clear" class="danger">Ta bort</button></div>
   </form>
+</dialog>
+
+<dialog id="pages-dialog" aria-labelledby="pages-heading">
+  <div class="head"><h2 id="pages-heading">Alla sidor</h2><button data-close>Stäng</button></div>
+  <input id="pages-find" type="search" placeholder="Sök i blocket" aria-label="Sök i blocket">
+  <div id="pages"></div>
 </dialog>
 
 <dialog id="miss-dialog" aria-labelledby="miss-heading">

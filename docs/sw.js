@@ -1,8 +1,8 @@
 // Gör att sidan öppnas utan täckning. Hela versionen hämtas och kontrolleras innan den tas i bruk,
 // så att gamla och nya filer aldrig blandas. VERSION sätts av `npm run version`.
-const VERSION = '5e6e908cdb8f1cd0'
+const VERSION = 'b1d803aa136303c1'
 const FILES = ['./', 'app.js', 'chart.js', 'fx.js', 'google.js', 'logic.js', 'model.js', 'store.js', 'style.css',
-  'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'fonts/hanken-grotesk.woff2']
+  'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'fonts/hanken-grotesk.woff2', 'fonts/patrick-hand.woff2']
 const PREFIX = 'dashboard-'
 
 const sha = async data => new Uint8Array(await crypto.subtle.digest('SHA-256', data))

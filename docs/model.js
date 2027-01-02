@@ -5,7 +5,7 @@ const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
 // Klockan loggar promenader och andning av sig själv. De räknas inte som träning.
 const NOT_TRAINING = /WALK|MEDITAT|BREATH|MINDFUL/
 
-export const VERSION = 3
+export const VERSION = 4
 export const TYPES = ['Styrka', 'Kondition', 'Sport', 'Rörlighet']
 
 const habit = (id, name, kind, today, rest) => ({ id, name, kind, target: 1, unit: '', per_week: 7, start_date: today, archived: false, logs: {}, ...rest })
@@ -16,7 +16,7 @@ const sleep = (id, today) => habit(id, 'Sömn', 'sleep', today, { target: 7 })
 export const empty = today => ({
   v: VERSION, nextId: 5, tasks: [], backupDay: today, // senaste kopian, eller första dagen
   habits: [habit(1, 'Träning', 'gym', today, { per_week: 3 }), habit(2, 'Läsa', 'do', today), meditation(3, today), sleep(4, today)],
-  health: { google: {} }, workouts: { google: [] },
+  health: { google: {} }, workouts: { google: [] }, notes: [],
   google: { clientId: '', at: null, error: null, synced: null },
 })
 
@@ -57,15 +57,17 @@ export function migrate(d, today) {
     delete d.opengymAt
     d.v = 3
   }
+  if (d.v === 3) { d.notes = []; d.v = 4 }
   return d
 }
 
 export function parseBackup(text, today) {
   let d
   try { d = JSON.parse(text) } catch { throw new Error('Filen är inte en säkerhetskopia.') }
-  const ok = [1, 2, 3].includes(d?.v) && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
+  const ok = [1, 2, 3, 4].includes(d?.v) && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
     d.habits.every(h => h.logs) && d.health?.google && Array.isArray(d.workouts?.google) && d.google &&
-    (d.v === 3 || (d.health.opengym && Array.isArray(d.workouts.opengym)))
+    (d.v < 4 || (Array.isArray(d.notes) && d.notes.every(n => typeof n?.text === 'string' && Number.isFinite(n.created)))) &&
+    (d.v >= 3 || (d.health.opengym && Array.isArray(d.workouts.opengym)))
   if (!ok) throw new Error('Filen är inte en säkerhetskopia.')
   return migrate(d, today)
 }
@@ -149,6 +151,13 @@ export const actions = {
     if (value === null) delete h.logs[date]
     else h.logs[date] = value
   },
+  /** En sida i blocket. id väljs av sidan, så att snabba sparningar alltid träffar samma. En tom sida finns inte. */
+  saveNote(d, today, { id, text, created }) {
+    const old = d.notes.find(n => n.id === id)
+    if (!text.trim()) d.notes = d.notes.filter(n => n !== old)
+    else if (old) old.text = text
+    else d.notes.push({ id, text, created })
+  },
   /** Slår av eller på en träningstyp för en gymdag. */
   gymType(d, today, id, date, type) {
     const h = find(d.habits, id)
@@ -185,6 +194,7 @@ export function view(d, today) {
     tasks: d.tasks.filter(t => !t.done_at || t.done_at > Date.now() - 7 * 864e5).sort((a, b) => key(a).localeCompare(key(b)) || a.id - b.id),
     workouts: [...manual, ...d.workouts.google.map(w => ({ ...w, types: isTraining(w) ? types[w.date] ?? [] : [] }))]
       .sort((a, b) => b.date.localeCompare(a.date) || (b.start ?? 0) - (a.start ?? 0)),
+    notes: [...d.notes].sort((a, b) => b.created - a.created),
     backupDue: diffDays(d.backupDay ?? today, today) >= 14, google: d.google,
   }
 }

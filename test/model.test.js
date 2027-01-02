@@ -66,7 +66,7 @@ test('från version 2: inga bockar försvinner när openGym tas bort', () => {
   const d = parseBackup(JSON.stringify(v2()), T), [gym, read, avoid, med, sleep] = d.habits
   assert.deepEqual([gym.name, gym.logs, gym.types], ['Träning', { '2026-12-21': 1, '2026-12-22': 1, '2026-12-23': 0 }, { '2026-12-22': ['Styrka', 'Kondition'] }])
   assert.deepEqual([read.logs, avoid.logs], [v2().habits[1].logs, v2().habits[2].logs])
-  assert.deepEqual([med.id, med.name, sleep.id, sleep.kind, d.nextId, d.v], [4, 'Meditation', 5, 'sleep', 6, 3])
+  assert.deepEqual([med.id, med.name, sleep.id, sleep.kind, d.nextId, d.v, d.notes], [4, 'Meditation', 5, 'sleep', 6, 4, []])
   assert.deepEqual([d.health, 'names' in d], [{ google: { weight: { '2026-12-28': 80.4 } } }, false])
   assert.deepEqual(parseBackup(JSON.stringify(d), T), d) // konverteras bara en gång
   const own = v2(); own.habits[1].name = 'Meditera'
@@ -147,4 +147,16 @@ test('tappad svit och svit i fara', () => {
   for (const x of ['2026-12-21', '2026-12-22', '2026-12-23']) a.log(d, T, 1, x, 1)
   assert.equal(atRisk(get(1), T, 12), false)
   assert.equal(atRisk(view(d, '2027-01-01').habits.find(x => x.id === 1), '2027-01-01', 12), true)
+})
+
+test('block: samma sida skrivs över, tom sida försvinner, nyast först', () => {
+  const d = empty(T), texts = () => view(d, T).notes.map(n => n.text)
+  a.saveNote(d, T, { id: 'a', text: 'Hej', created: 1 })
+  a.saveNote(d, T, { id: 'b', text: 'Ny', created: 2 })
+  a.saveNote(d, T, { id: 'a', text: 'Hej då', created: 9 })
+  assert.deepEqual([texts(), d.notes[0].created], [['Ny', 'Hej då'], 1])
+  assert.deepEqual(parseBackup(JSON.stringify(d), T), d)
+  a.saveNote(d, T, { id: 'a', text: ' \n', created: 1 })
+  assert.deepEqual(texts(), ['Ny'])
+  assert.throws(() => parseBackup(JSON.stringify({ ...d, notes: [{}] }), T), /säkerhetskopia/)
 })

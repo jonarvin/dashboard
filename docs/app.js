@@ -1,12 +1,12 @@
 import { chart, h } from './chart.js'
-import { buzz, burst, flood, holdButton, pop, shatter, sweep } from './fx.js'
-import { atRisk, milestone, missCost } from './logic.js'
+import { buzz, burst, flip, flood, holdButton, pop, shatter, sweep, tear } from './fx.js'
+import { atRisk, dayOf, milestone, missCost } from './logic.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
 import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
 import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
-let S = null, toastTimer, back = 0, shown = 'gym', gymDate = null // back: hur många veckor bakåt dagraderna visar
+let S = null, page = null, toastTimer, back = 0, shown = 'gym', gymDate = null // back: hur många veckor bakåt dagraderna visar
 
 // ---------- hjälpare ----------
 const parse = d => new Date(d + 'T12:00:00')
@@ -48,7 +48,7 @@ async function load() {
 }
 function render() {
   const key = document.activeElement?.dataset?.k
-  renderHeader(); renderTasks(); renderHabits(); renderTraining(); renderSettings()
+  renderHeader(); renderTasks(); renderHabits(); renderTraining(); renderNotes(); renderSettings()
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true })
 }
 
@@ -333,6 +333,65 @@ function renderTraining() {
   $('training').replaceChildren(...(shown === 'gym' ? out : health))
 }
 
+// ---------- block ----------
+// page är sidan som ligger överst. Den skrivs in i datan först när det står något på den.
+const blank = () => ({ id: crypto.randomUUID(), text: '', created: Date.now() })
+const LINE = 32, DRAFT = 'dashboard-utkast'
+let saveTimer, saving = Promise.resolve()
+function renderNotes() {
+  // Det som skrivs just nu är nyare än det sparade
+  const saved = page && S.notes.find(n => n.id === page.id)
+  if (!page || (!saved && page.text && !saveTimer)) page = { ...(S.notes[0] ?? blank()) }
+  else if (saved && !saveTimer && document.activeElement !== $('page-text')) page = { ...saved }
+  drawPage()
+}
+const pageIndex = () => S.notes.findIndex(n => n.id === page.id)
+function drawPage() {
+  const i = pageIndex(), box = $('page-text'), total = S.notes.length + (i < 0 ? 1 : 0)
+  if (box.value !== page.text) box.value = page.text
+  $('page-date').textContent = new Date(page.created).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  $('page-no').textContent = `${Math.max(i, 0) + 1} av ${total}`
+  $('page-newer').disabled = i <= 0
+  $('page-older').disabled = i + 1 >= S.notes.length
+  $('page-new').disabled = i < 0 && !page.text
+  $('page-tear').hidden = !page.text.trim()
+  $('pad').dataset.under = Math.min(3, total - 1 - Math.max(i, 0))
+  fit()
+}
+/** Pappret växer med texten, hela rader i taget. */
+function fit() {
+  const box = $('page-text')
+  if (!box.clientWidth) return
+  box.style.height = 'auto'
+  box.style.height = `${Math.ceil(box.scrollHeight / LINE) * LINE}px`
+}
+function savePage() {
+  if (!saveTimer) return saving
+  clearTimeout(saveTimer)
+  saveTimer = null
+  const copy = { ...page }
+  return saving = saving.then(async () => { if (await act('saveNote', copy) && !saveTimer) localStorage.removeItem(DRAFT) })
+}
+/** Skrivet som inte hann in i datan innan sidan stängdes. */
+async function rescueDraft() {
+  const draft = JSON.parse(localStorage.getItem(DRAFT) ?? 'null')
+  if (!draft) return
+  await update(doc => { actions.saveNote(doc, today(), draft) })
+  localStorage.removeItem(DRAFT)
+}
+async function turnTo(next, how) {
+  await savePage()
+  if (!next) return
+  await flip($('paper'), how, () => { page = { ...next }; drawPage() })
+}
+function renderPages() {
+  const q = $('pages-find').value.trim().toLocaleLowerCase('sv'), hits = S.notes.filter(n => n.text.toLocaleLowerCase('sv').includes(q))
+  $('pages').replaceChildren(...(hits.length ? hits.map(n => {
+    const [first, ...rest] = n.text.trim().split('\n')
+    return h('button', { onclick: () => { $('pages-dialog').close(); page = { ...n }; drawPage(); scrollTo(0, 0) } }, h('b', {}, first), h('small', {}, [short(dayOf(new Date(n.created))), rest.join(' ').trim()].filter(Boolean).join(' · ')))
+  }) : [h('p', { class: 'empty' }, q ? 'Inga sidor innehåller det.' : 'Blocket är tomt.')]))
+}
+
 // ---------- inställningar ----------
 const when = ms => new Date(ms).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })
 function renderSettings() {
@@ -427,6 +486,40 @@ const saveNight = async (minutes, error) => {
 submit('sleep-form', error => saveNight(typedSleep(), error))
 on('sleep-clear', 'click', () => saveNight(null, $('sleep-form').querySelector('.error')))
 
+on('page-text', 'input', e => {
+  page.text = e.target.value
+  try { localStorage.setItem(DRAFT, JSON.stringify(page)) } catch { /* fullt: den vanliga sparningen gäller ändå */ }
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(savePage, 400)
+  $('page-tear').hidden = !page.text.trim()
+  $('page-new').disabled = pageIndex() < 0 && !page.text
+  fit()
+})
+on('page-text', 'blur', savePage)
+on('paper', 'click', e => { if (e.target === $('paper')) $('page-text').focus() })
+on('page-newer', 'click', () => turnTo(S.notes[pageIndex() - 1], 'back'))
+on('page-older', 'click', () => turnTo(S.notes[pageIndex() + 1], 'over'))
+on('page-new', 'click', () => {
+  // Skrivbar på en gång: iPhone visar bara tangentbordet om fältet väljs direkt vid trycket
+  savePage()
+  flip($('paper'), 'back', () => { page = blank(); drawPage(); $('page-text').focus({ preventScroll: true }) })
+})
+on('page-all', 'click', async () => { await savePage(); $('pages-find').value = ''; renderPages(); $('pages-dialog').showModal() })
+on('pages-find', 'input', renderPages)
+on('page-tear', 'click', async () => {
+  await savePage()
+  const torn = { ...page }, i = pageIndex()
+  await tear($('paper'))
+  if (!await act('saveNote', { ...torn, text: '' })) return
+  page = { ...(S.notes[Math.min(i, S.notes.length - 1)] ?? blank()) }
+  drawPage()
+  toast('Sidan är avriven.', { label: 'Ångra', run: async () => { await savePage(); if (await act('saveNote', torn)) { page = { ...torn }; drawPage() } } })
+})
+addEventListener('resize', fit)
+document.fonts?.ready.then(fit)
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePage() })
+addEventListener('pagehide', savePage)
+
 // Byt till giltiga värden i dolda fält, annars stoppar webbläsaren formuläret utan att säga varför
 for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', () => { $('habit-target').value = kind() === 'sleep' ? 7 : 1; if (!editing) $('habit-week').value = kind() === 'gym' ? 3 : 7 })
 
@@ -463,6 +556,8 @@ const file = (id, fn) => on(id, 'change', async e => {
 file('restore', async text => {
   const doc = parseBackup(text, today())
   if (!confirm('Ersätta allt på den här enheten med kopian?')) return
+  page = null
+  localStorage.removeItem(DRAFT)
   await update(() => ({ replace: doc }))
   await load()
   toast('Kopian är inläst.')
@@ -488,10 +583,11 @@ on('backup', 'click', async () => {
 // ---------- navigering och start ----------
 function route() {
   if (back) { back = 0; renderHabits() }
-  const id = ['idag', 'traning', 'vanor', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
+  const id = ['idag', 'traning', 'vanor', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== `sida-${id}`
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   document.body.dataset.page = id
+  fit()
   scrollTo(0, 0)
 }
 const login = finishLogin()
@@ -499,7 +595,7 @@ addEventListener('hashchange', route)
 route()
 const refresh = () => {
   // Rita inte om mitt i en inmatning
-  if (!document.hidden && !document.activeElement?.closest?.('#habits-today input, dialog')) load().catch(() => {})
+  if (!document.hidden && !document.activeElement?.closest?.('#habits-today input, #page-text, dialog')) load().catch(() => {})
 }
 document.addEventListener('visibilitychange', refresh)
 if ('serviceWorker' in navigator) {
@@ -516,6 +612,6 @@ setInterval(() => { if (!$('sida-idag').hidden || S?.today !== today()) refresh(
 navigator.storage?.persist?.().then(ok => {
   $('storage').textContent = ok ? 'Webbläsaren har lovat att inte rensa datan på egen hand.' : 'Webbläsaren kan rensa datan om den får ont om plats. Lägg sidan på hemskärmen och spara kopior.'
 }, () => {})
-load().then(() => {
+rescueDraft().then(load).then(() => {
   if (login?.error) toast(login.error); else if (login) syncGoogle()
 }, () => toast('Webbläsaren tillåter inte att data sparas här. Privat läge kan vara orsaken.'))

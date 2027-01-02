@@ -34,6 +34,24 @@ export function flood(card, from) {
   card.animate([{ clipPath: `circle(0 at ${at})` }, { clipPath: `circle(${a.width * 1.2}px at ${at})` }], { duration: 520, easing: 'cubic-bezier(.3,.1,.2,1)', pseudoElement: '::before' })
 }
 
+/** Bläddrar i blocket: over viker upp sidan, back lägger tillbaka en. swap byter innehåll däremellan. */
+export async function flip(paper, how, swap) {
+  if (calm.matches || !paper.clientWidth) return swap()
+  const flat = { transform: 'perspective(1400px) rotateX(0)', opacity: 1 }, up = { transform: 'perspective(1400px) rotateX(75deg)', opacity: 0 }
+  if (how === 'over') { await paper.animate([flat, up], { duration: 240, easing: 'ease-in' }).finished; swap(); return }
+  swap()
+  await paper.animate([up, flat], { duration: 260, easing: 'ease-out' }).finished
+}
+/** River av sidan längs rivkanten. */
+export async function tear(paper) {
+  buzz([15, 20, 15, 20, 40])
+  if (calm.matches) return
+  await paper.animate([
+    { transform: 'none', opacity: 1 }, { transform: 'translateY(10px) rotate(1.5deg)', opacity: 1, offset: .25 },
+    { transform: 'translate(60px,70vh) rotate(14deg)', opacity: 0 },
+  ], { duration: 520, easing: 'ease-in' }).finished
+}
+
 /** Knapp som måste hållas in hela tiden ut. time() ger millisekunder, shake skakar under tiden. */
 export function holdButton(button, { time, shake, done, short }) {
   let running = null, trembling = null
