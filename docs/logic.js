@@ -106,3 +106,18 @@ export function strokeHit({ p, w }, x, y, r) {
   }
   return false
 }
+
+/** Var i en andningsövning man är efter ms. steps: [[text, sekunder, slutnivå]], nivån går mellan 0 och 1. */
+export function breath(steps, rounds, ms) {
+  const round = steps.reduce((n, [, s]) => n + s * 1000, 0)
+  if (ms >= round * rounds) return { done: true }
+  let at = ms % round, from = steps.at(-1)[2]
+  for (const [text, s, to] of steps) {
+    if (at < s * 1000) {
+      const p = at / (s * 1000)
+      return { done: false, text, left: Math.ceil(s - at / 1000), level: from + (to - from) * (1 - Math.cos(Math.PI * p)) / 2, rounds: rounds - Math.floor(ms / round) }
+    }
+    at -= s * 1000
+    from = to
+  }
+}

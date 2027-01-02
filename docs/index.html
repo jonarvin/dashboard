@@ -21,6 +21,7 @@
       
       <a href="#idag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>I dag</a>
       <a href="#vanor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z"/></svg>Vanor</a>
+      <a href="#lugn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8c3-3 6-3 9 0s6 3 9 0M3 13c3-3 6-3 9 0s6 3 9 0M3 18c3-3 6-3 9 0s6 3 9 0"/></svg>Lugn</a>
       <a href="#citat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16M5 4h14M7 4v3h10V4M8 7v11M12 7v11M16 7v11M6 18h12v3H6z"/></svg>Citat</a>
       <a href="#block"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12v15H6zM9 3v4M12 3v4M15 3v4M9 12h6M9 16h4"/></svg><span class="wide-only">Anteckningar</span><span class="narrow-only">Block</span></a>
       <a href="#installningar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg><span class="wide-only">Inställningar</span><span class="narrow-only">Mer</span></a>
@@ -58,6 +59,23 @@
       <div class="panel">
         <div class="head"><h2>Alla vanor</h2><button id="new-habit" class="primary">Ny vana</button></div>
         <div id="habits-all"></div>
+      </div>
+    </section>
+
+    <section id="sida-lugn">
+      <div id="calm">
+        <div id="tide" aria-hidden="true"></div>
+        <div id="calm-menu">
+          <h2>Hur är det just nu?</h2>
+          <button data-calm="stress"><b>Jag är stressad</b><span>Långa andetag, 2 minuter</span></button>
+          <button data-calm="sinnen"><b>Jag har ångest</b><span>Landa med dina fem sinnen</span></button>
+          <button data-calm="skroll"><b>Jag vill skrolla</b><span>Vänta ut suget, 1 minut</span></button>
+          <p>Blir du yr, andas som vanligt. Återkommer ångesten ofta kan du ringa 1177 och få råd.</p>
+        </div>
+        <div id="calm-run" hidden>
+          <div class="calm-now"><div id="calm-big" aria-hidden="true"></div><p id="calm-text" aria-live="polite"></p><p id="calm-sub"></p></div>
+          <div class="calm-buttons"><button id="calm-next">Nästa</button><button id="calm-again">En gång till</button><button id="calm-stop">Avsluta</button></div>
+        </div>
       </div>
     </section>
 

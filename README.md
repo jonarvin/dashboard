@@ -1,6 +1,6 @@
 # Dashboard
 
-En personlig dashboard med uppgifter, vanor (göra, avstå, träna, sova), citat och anteckningar. Det är en statisk sida utan server: allt i `docs/` publiceras som det är med GitHub Pages.
+En personlig dashboard med uppgifter, vanor (göra, avstå, träna, sova), lugnande övningar, citat och anteckningar. Det är en statisk sida utan server: allt i `docs/` publiceras som det är med GitHub Pages.
 
 ## Publicera
 
@@ -17,6 +17,7 @@ Pages från ett privat repo kräver GitHub Pro. Annars behöver repot vara publi
 - **Säkerhetskopia:** sidan säger till på I dag när det gått 14 dagar sedan den senaste.
 - **Träning** bockas av för hand. Tryck på en dag för att ändra.
 - **Citat** visar ett stycke om dagen av främst stoikerna. Styckena ligger i `docs/citat.js`, översatta från fria engelska utgåvor.
+- **Lugn** har två andningsövningar och en övning för sinnena. Inget sparas. Öppna den direkt med `#lugn` sist i adressen.
 - **Blocket** sparar medan du skriver och ritar. I ritläget ritar ett finger och två rullar sidan. En avriven sida går att ångra så länge meddelandet syns.
 - **Sömn** fylls i med timmar och minuter. Natten hör till dagen du vaknar.
 

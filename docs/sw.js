@@ -1,7 +1,7 @@
 // Gör att sidan öppnas utan täckning. Hela versionen hämtas och kontrolleras innan den tas i bruk,
 // så att gamla och nya filer aldrig blandas. VERSION sätts av `npm run version`.
-const VERSION = 'fa7b5052eb1c4e4c'
-const FILES = ['./', 'app.js', 'citat.js', 'dom.js', 'fx.js', 'logic.js', 'model.js', 'store.js', 'style.css',
+const VERSION = '1b85226db4c55301'
+const FILES = ['./', 'app.js', 'citat.js', 'dom.js', 'fx.js', 'logic.js', 'lugn.js', 'model.js', 'store.js', 'style.css',
   'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'fonts/hanken-grotesk.woff2', 'fonts/patrick-hand.woff2']
 const PREFIX = 'dashboard-'
 

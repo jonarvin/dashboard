@@ -1,6 +1,7 @@
 import { h, s as svgEl } from './dom.js'
 import { buzz, burst, flip, flood, holdButton, pop, shatter, sweep, tear } from './fx.js'
 import { atRisk, dayOf, milestone, missCost, strokeHit, strokePath } from './logic.js'
+import { stopCalm } from './lugn.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
 import { quoteFor } from './citat.js'
 import { read, today, update } from './store.js'
@@ -626,10 +627,11 @@ on('backup', 'click', async () => {
 // ---------- navigering och start ----------
 function route() {
   if (back) { back = 0; renderHabits() }
-  const id = ['idag', 'vanor', 'citat', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
+  const id = ['idag', 'vanor', 'lugn', 'citat', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== `sida-${id}`
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   document.body.dataset.page = id
+  stopCalm()
   fit()
   scrollTo(0, 0)
 }
