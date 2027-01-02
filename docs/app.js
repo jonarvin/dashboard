@@ -1,13 +1,12 @@
-import { chart, h, s as svgEl } from './chart.js'
+import { h, s as svgEl } from './dom.js'
 import { buzz, burst, flip, flood, holdButton, pop, shatter, sweep, tear } from './fx.js'
 import { atRisk, dayOf, milestone, missCost, strokeHit, strokePath } from './logic.js'
 import { actions, parseBackup, TYPES, view } from './model.js'
-import { currentToken, fetchGoogle, finishLogin, forgetToken, redirectUri, startLogin } from './google.js'
 import { quoteFor } from './citat.js'
 import { read, today, update } from './store.js'
 
 const $ = id => document.getElementById(id)
-let S = null, page = null, toastTimer, back = 0, shown = 'gym', gymDate = null // back: hur många veckor bakåt dagraderna visar
+let S = null, page = null, toastTimer, back = 0, gymDate = null // back: hur många veckor bakåt dagraderna visar
 
 // ---------- hjälpare ----------
 const parse = d => new Date(d + 'T12:00:00')
@@ -49,7 +48,7 @@ async function load() {
 }
 function render() {
   const key = document.activeElement?.dataset?.k
-  renderHeader(); renderTasks(); renderHabits(); renderTraining(); renderQuote(); renderNotes(); renderSettings()
+  renderHeader(); renderTasks(); renderHabits(); renderQuote(); renderNotes(); renderSettings()
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true })
 }
 
@@ -57,14 +56,11 @@ function render() {
 function renderHeader() {
   $('date').textContent = long(S.today)
   const fig = (label, value, note) => h('div', { class: 'fig' }, h('b', {}, value), h('small', {}, label), note)
-  const H = S.health
-  const latest = m => Object.keys(H[m] ?? {}).at(-1)
   const out = []
-  const sleep = H.sleep?.[S.today], rhr = latest('rhr'), steps = H.steps?.[S.today]
-  if (H.steps) out.push(fig('steg i dag', steps == null ? '–' : nf(steps)))
-  if (sleep != null || H.steps) out.push(fig('sömn i natt', sleep == null ? '–' : hm(sleep).replace(' min', '')))
-  if (rhr) out.push(fig(rhr !== S.today ? `vilopuls ${short(rhr)}` : 'vilopuls', `${H.rhr[rhr]}`))
-  if (!out.length) out.push(h('p', { class: 'cta' }, 'Steg, sömn och vilopuls visas här när du har ', h('a', { href: '#installningar' }, 'anslutit Google Health'), '.'))
+  if (S.sleep) {
+    const hours = S.sleep.logs[S.today]
+    out.push(fig('sömn i natt', hours ? hm(hours * 60).replace(' min', '') : '–'))
+  }
   if (S.gym) {
     const { thisWeek: n, per_week: goal } = S.gym
     out.push(fig('pass i veckan', `${n} av ${goal}`,
@@ -202,7 +198,7 @@ function openNight(x, date) {
   $('sleep-heading').textContent = date === S.today ? 'Hur länge sov du i natt?' : `Natten till ${long(date)}`
   $('sleep-h').value = Math.floor(min / 60)
   $('sleep-m').value = min % 60
-  $('sleep-clear').hidden = !x.own[date]
+  $('sleep-clear').hidden = !x.logs[date]
   $('sleep-form').querySelector('.error').textContent = ''
   nightSum()
   $('sleep-dialog').showModal()
@@ -260,7 +256,7 @@ function habitRow(x) {
       h('div', {}, h('div', { class: 'name' }, x.name), h('div', { class: 'muted' }, status(x))), check),
     amount && h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: x.logs[t] || null, placeholder: '0', 'aria-label': `${x.name}: ${x.unit || 'antal'} i dag`, 'data-k': `a${x.id}`,
       onchange: e => log(x, t, Number(e.target.value) || 0) }), `av ${nf(x.target)} ${x.unit} i dag`),
-    x.kind === 'sleep' && x.logs[t] && h('p', { class: 'night' }, `Sov ${hm(x.logs[t] * 60)}${x.own[t] ? '' : ' enligt Fitbit'}`),
+    x.kind === 'sleep' && x.logs[t] && h('p', { class: 'night' }, `Sov ${hm(x.logs[t] * 60)}`),
     h('div', { class: 'days' }, Array.from({ length: 7 }, (_, i) => {
       const d = add(t, i - 6 - back * 7), c = cell(x, d)
       return h('button', { class: c, 'data-k': `h${x.id}-${d}`, 'aria-label': `${x.name} ${long(d)}: ${say(x, c)}. Tryck för att ändra.`,
@@ -287,51 +283,6 @@ function renderHabits() {
       h('div', { class: 'grid12', role: 'img', 'aria-label': `${sum} de senaste 16 veckorna` }, days.map((d, i) => h('i', { class: counted[i], title: `${short(d)}: ${say(x, counted[i])}${x.kind === 'do' && x.logs[d] && x.unit ? ` (${nf(x.logs[d])} ${x.unit})` : x.kind === 'sleep' && x.logs[d] ? ` (${hm(x.logs[d] * 60)})` : ''}` }))),
       h('div', { class: 'muted legend' }, `${sum} de senaste 16 veckorna`))
   }) : [none()]))
-}
-
-// ---------- träning ----------
-const panel = (title, kids, cls = '') => h('div', { class: `panel ${cls}` }, h('h2', {}, title), kids)
-function renderTraining() {
-  const weeks = Array.from({ length: 12 }, (_, i) => add(monday(S.today), (i - 11) * 7))
-  const label = w => `Veckan från ${short(w)}`
-  const out = [], health = []
-  if (S.gymDays.length) {
-    out.push(panel('Träningspass per vecka', chart(weeks.map((w, i) => ({ label: label(w), tick: short(w), value: S.gymDays.filter(d => monday(d) === w).length })),
-      { name: 'Pass', fmt: v => plural(v, 'pass', 'pass'), axis: v => nf(v), goal: S.gym?.per_week, goalLabel: `Mål ${S.gym?.per_week}` })))
-  } else out.push(panel('Träning', h('p', { class: 'empty' }, 'Bocka av träningen på sidan I dag så växer statistiken här.'), 'wide'))
-
-  const since = add(S.today, -27)
-  const split = TYPES.map(t => [t, S.gymDays.filter(d => d >= since && S.gymTypes[d]?.includes(t)).length])
-  const top = Math.max(...split.map(([, n]) => n))
-  if (top) out.push(panel('Vad du tränat senaste 4 veckorna', h('div', { class: 'split-bars' }, split.map(([t, n]) => h('div', {}, h('span', {}, t),
-    h('progress', { max: top, value: n, 'aria-hidden': 'true' }), h('b', {}, String(n)))))))
-
-  const series = (metric, title, n, { scale = 1, ...opts }) => {
-    const src = S.health[metric]
-    const days = Array.from({ length: n }, (_, i) => add(S.today, i - n + 1))
-    if (!src || !days.some(d => src[d] != null)) return
-    health.push(panel(title, chart(days.map(d => ({ label: long(d), tick: short(d), value: src[d] == null ? null : src[d] * scale })), { name: title, ...opts })))
-  }
-  series('steps', 'Steg', 30, { fmt: v => `${nf(v)} steg`, axis: v => nf(v) })
-  const nightGoal = S.habits.find(x => x.kind === 'sleep' && !x.archived)?.target
-  series('sleep', 'Sömn', 30, { goal: nightGoal, goalLabel: `Mål ${nightGoal} h`, scale: 1 / 60, fmt: v => hm(Math.round(v * 60)), axis: v => `${nf(v)} h` })
-  series('rhr', 'Vilopuls', 90, { type: 'line', fmt: v => `${nf(v)} slag/min`, axis: v => nf(v) })
-  series('hrv', 'Pulsvariation (HRV)', 90, { type: 'line', fmt: v => `${nf(v)} ms`, axis: v => nf(v) })
-  series('azm', 'Aktiva zonminuter', 30, { fmt: v => `${nf(v)} min`, axis: v => nf(v) })
-  series('weight', 'Vikt', 90, { type: 'line', fmt: v => `${nf(v)} kg`, axis: v => nf(v) })
-
-  if (S.workouts.length) out.push(panel('Senaste passen', h('div', { class: 'list' }, S.workouts.slice(0, 15).map(w => {
-    const min = w.start && w.end ? Math.round((w.end - w.start) / 60e3) : 0
-    const facts = [w.types.join(', '), min && `${min} min`, w.km && `${nf(w.km, 2)} km`, w.hr && `puls ${w.hr}`].filter(Boolean).join(' · ')
-    const cells = [h('span', { class: 'when muted' }, day(w.date, { weekday: 'short', day: 'numeric', month: 'short' })),
-      h('b', {}, w.name), h('span', { class: 'muted' }, facts)]
-    return h('div', { class: 'workout flat' }, cells)
-  })), 'wide'))
-  $('tip').hidden = true
-  $('views').hidden = !health.length
-  if (!health.length) shown = 'gym'
-  for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === shown)
-  $('training').replaceChildren(...(shown === 'gym' ? out : health))
 }
 
 // ---------- citat ----------
@@ -460,15 +411,8 @@ function renderPages() {
 }
 
 // ---------- inställningar ----------
-const when = ms => new Date(ms).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })
 function renderSettings() {
-  const g = S.google
   $('backup-due').hidden = !S.backupDue
-  $('google-status').textContent = g.error || (g.at ? `Synkad ${when(g.at)}. Google kan be dig logga in igen när du synkar.` : 'Hämtar steg, sömn, puls, vikt och aktiviteter från din Fitbit.')
-  $('google-status').classList.toggle('error', !!g.error)
-  $('google-sync').hidden = $('google-off').hidden = !g.clientId
-  $('google-origin').textContent = location.origin
-  $('google-redirect').textContent = redirectUri()
 }
 
 // ---------- dialoger ----------
@@ -522,7 +466,6 @@ on('quick', 'input', quickState)
 for (const [id, n] of [['quick-today', 0], ['quick-tomorrow', 1]]) {
   on(id, 'click', () => { const d = add(today(), n); $('quick-date').value = $('quick-date').value === d ? '' : d; quickState() })
 }
-for (const b of $('views').children) b.addEventListener('click', () => { shown = b.dataset.view; renderTraining() })
 submit('quick', async () => {
   if (await act('addTask', { title: $('quick-title').value, due_date: $('quick-date').value, due_time: $('quick-time').value })) { $('quick').reset(); quickState(); $('quick-title').focus() }
 })
@@ -646,29 +589,6 @@ addEventListener('pagehide', savePage)
 // Byt till giltiga värden i dolda fält, annars stoppar webbläsaren formuläret utan att säga varför
 for (const r of document.querySelectorAll('[name=kind]')) r.addEventListener('change', () => { $('habit-target').value = kind() === 'sleep' ? 7 : 1; if (!editing) $('habit-week').value = kind() === 'gym' ? 3 : 7 })
 
-async function syncGoogle() {
-  const token = currentToken()
-  if (!token) return startLogin(S.google.clientId)
-  $('google-sync').disabled = true
-  try {
-    const apply = await fetchGoogle(token, S.google.synced, today())
-    await update(doc => { apply(doc) })
-    await load()
-    if (!S.google.error) toast('Fitbit-datan är uppdaterad.')
-  } catch (e) { toast(e.message) } finally { $('google-sync').disabled = false }
-}
-submit('google-form', async () => {
-  const id = $('google-id').value.trim()
-  await update(doc => { doc.google.clientId = id })
-  startLogin(id)
-})
-on('google-sync', 'click', syncGoogle)
-on('google-off', 'click', async () => {
-  if (!confirm('Koppla från Google Health? Hämtad hälsodata tas bort härifrån.')) return
-  forgetToken()
-  await update(doc => { doc.google = { clientId: '', at: null, error: null, synced: null }; doc.health.google = {}; doc.workouts.google = [] })
-  await load()
-})
 
 const file = (id, fn) => on(id, 'change', async e => {
   const f = e.target.files[0]
@@ -706,14 +626,13 @@ on('backup', 'click', async () => {
 // ---------- navigering och start ----------
 function route() {
   if (back) { back = 0; renderHabits() }
-  const id = ['idag', 'traning', 'vanor', 'citat', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
+  const id = ['idag', 'vanor', 'citat', 'block', 'installningar'].find(x => `#${x}` === location.hash) ?? 'idag'
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== `sida-${id}`
   for (const a of document.querySelectorAll('nav a')) a.hash === `#${id}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   document.body.dataset.page = id
   fit()
   scrollTo(0, 0)
 }
-const login = finishLogin()
 addEventListener('hashchange', route)
 route()
 const refresh = () => {
@@ -735,6 +654,4 @@ setInterval(() => { if (!$('sida-idag').hidden || S?.today !== today()) refresh(
 navigator.storage?.persist?.().then(ok => {
   $('storage').textContent = ok ? 'Webbläsaren har lovat att inte rensa datan på egen hand.' : 'Webbläsaren kan rensa datan om den får ont om plats. Lägg sidan på hemskärmen och spara kopior.'
 }, () => {})
-rescueDraft().then(load).then(() => {
-  if (login?.error) toast(login.error); else if (login) syncGoogle()
-}, () => toast('Webbläsaren tillåter inte att data sparas här. Privat läge kan vara orsaken.'))
+rescueDraft().then(load).catch(() => toast('Webbläsaren tillåter inte att data sparas här. Privat läge kan vara orsaken.'))

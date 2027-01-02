@@ -2,10 +2,7 @@
 import { addDays, diffDays, habitStats, isDate, isTime, nextDue } from './logic.js'
 
 const REPEATS = ['', 'daily', 'weekdays', 'weekly', 'monthly']
-// Klockan loggar promenader och andning av sig själv. De räknas inte som träning.
-const NOT_TRAINING = /WALK|MEDITAT|BREATH|MINDFUL/
-
-export const VERSION = 4
+export const VERSION = 5
 // Ett streck är {c: färg, w: bredd, p: [x, y, x, y, ...]} där pappret alltid är 1000 brett
 export const PENS = ['ink', 'red', 'blue', 'green']
 export const TYPES = ['Styrka', 'Kondition', 'Sport', 'Rörlighet']
@@ -18,8 +15,7 @@ const sleep = (id, today) => habit(id, 'Sömn', 'sleep', today, { target: 7 })
 export const empty = today => ({
   v: VERSION, nextId: 5, tasks: [], backupDay: today, // senaste kopian, eller första dagen
   habits: [habit(1, 'Träning', 'gym', today, { per_week: 3 }), habit(2, 'Läsa', 'do', today), meditation(3, today), sleep(4, today)],
-  health: { google: {} }, workouts: { google: [] }, notes: [],
-  google: { clientId: '', at: null, error: null, synced: null },
+  notes: [],
 })
 
 /** Fyller i alla dagar från och med start till och med i går. */
@@ -60,14 +56,29 @@ export function migrate(d, today) {
     d.v = 3
   }
   if (d.v === 3) { d.notes = []; d.v = 4 }
+  if (d.v === 4) {
+    // v5: Google Health är borta. Pass och sömn från klockan sparas som vanliga bockar och tider. Det man själv fyllt i vinner.
+    for (const h of d.habits) {
+      if (h.kind === 'gym') {
+        // Klockan loggade promenader och andning av sig själv. De räknades inte som träning.
+        for (const w of d.workouts.google) if (w.date <= today && !/WALK|MEDITAT|BREATH|MINDFUL/.test(w.type)) h.logs[w.date] ??= 1
+        for (const day of Object.keys(h.logs)) if (!h.logs[day]) delete h.logs[day]
+      }
+      if (h.kind === 'sleep') for (const [day, m] of Object.entries(d.health.google.sleep ?? {})) if (day <= today && m > 0) h.logs[day] ??= Math.round(m / 60 * 100) / 100
+    }
+    delete d.health
+    delete d.workouts
+    delete d.google
+    d.v = 5
+  }
   return d
 }
 
 export function parseBackup(text, today) {
   let d
   try { d = JSON.parse(text) } catch { throw new Error('Filen är inte en säkerhetskopia.') }
-  const ok = [1, 2, 3, 4].includes(d?.v) && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
-    d.habits.every(h => h.logs) && d.health?.google && Array.isArray(d.workouts?.google) && d.google &&
+  const ok = [1, 2, 3, 4, 5].includes(d?.v) && Number.isInteger(d.nextId) && Array.isArray(d.tasks) && Array.isArray(d.habits) &&
+    d.habits.every(h => h.logs) && (d.v > 4 || (d.health?.google && Array.isArray(d.workouts?.google))) &&
     (d.v < 4 || (Array.isArray(d.notes) && d.notes.every(n => typeof n?.text === 'string' && Number.isFinite(n.created) &&
       (n.strokes ?? []).every(s => PENS.includes(s?.c) && Number.isFinite(s.w) && Array.isArray(s.p) && s.p.length > 1 && s.p.every(Number.isFinite))))) &&
     (d.v >= 3 || (d.health.opengym && Array.isArray(d.workouts.opengym)))
@@ -134,12 +145,11 @@ export const actions = {
     const h = find(d.habits, id), v = Number(value)
     if (!isDate(date) || date > today) throw new Error('Datumet är ogiltigt.')
     if (!(v >= 0 && v < 1e6)) throw new Error('Värdet är ogiltigt.')
-    // Träning: en sparad nolla betyder "räkna inte det här passet" och vinner över hämtade pass
-    if (v || (h.kind === 'gym' && workoutDays(d).has(date))) h.logs[date] = v
+    if (v) h.logs[date] = v
     else delete h.logs[date]
     if (!v && h.types) delete h.types[date]
   },
-  /** Natten hör till dagen man vaknar. null tar bort den, och klockans värde gäller om det finns. */
+  /** Natten hör till dagen man vaknar. null tar bort den. */
   setSleep(d, today, id, date, minutes) {
     const h = find(d.habits, id)
     if (h.kind !== 'sleep' || !isDate(date) || date > today) throw new Error('Datumet är ogiltigt.')
@@ -170,34 +180,15 @@ export const actions = {
   },
 }
 
-const isTraining = w => !NOT_TRAINING.test(w.type)
-/** Dagar med ett träningspass från klockan. */
-export const workoutDays = d => new Set(d.workouts.google.filter(isTraining).map(w => w.date))
-
 export function view(d, today) {
-  const auto = workoutDays(d), autoLogs = Object.fromEntries([...auto].map(x => [x, 1]))
-  const nights = Object.fromEntries(Object.entries(d.health.google.sleep ?? {}).filter(([, m]) => m > 0).map(([x, m]) => [x, Math.round(m / 60 * 100) / 100]))
-  const habits = d.habits.map((h, i) => {
-    // Det man själv fyllt i vinner över klockan
-    const logs = h.kind === 'gym' ? { ...autoLogs, ...h.logs } : h.kind === 'sleep' ? { ...nights, ...h.logs } : h.logs
-    return { ...h, color: `c${i % 6}`, logs, ...habitStats(h, new Map(Object.entries(logs)), today), ...(h.kind === 'sleep' ? { own: h.logs } : {}) }
-  }).sort((a, b) => a.archived - b.archived)
-  const slept = habits.find(h => h.kind === 'sleep' && !h.archived)
-  const health = { ...d.health.google }
-  if (slept) health.sleep = Object.fromEntries(Object.entries(slept.logs).map(([x, v]) => [x, Math.round(v * 60)]))
-  for (const m of Object.keys(health)) health[m] = Object.fromEntries(Object.entries(health[m]).filter(([x]) => x <= today).sort(([a], [b]) => a.localeCompare(b)))
-  const gym = habits.find(h => h.kind === 'gym' && !h.archived) ?? null
-  const types = gym?.types ?? {}
-  const gymDays = Object.entries(gym?.logs ?? autoLogs).filter(([x, v]) => v > 0 && x <= today).map(([x]) => x)
-  // Dagar som bara är ibockade för hand visas också bland passen
-  const manual = gymDays.filter(x => !auto.has(x)).map(date => ({ id: `dag-${date}`, date, name: gym?.name ?? 'Träning', types: types[date] ?? [] }))
+  const habits = d.habits.map((h, i) => ({ ...h, color: `c${i % 6}`, ...habitStats(h, new Map(Object.entries(h.logs)), today) }))
+    .sort((a, b) => a.archived - b.archived)
   const key = t => `${t.due_date ?? '9999'} ${t.due_time ?? '99'}`
   return {
-    today, habits, health, gym, gymDays, gymTypes: types,
+    today, habits,
+    gym: habits.find(h => h.kind === 'gym' && !h.archived) ?? null, sleep: habits.find(h => h.kind === 'sleep' && !h.archived) ?? null,
     tasks: d.tasks.filter(t => !t.done_at || t.done_at > Date.now() - 7 * 864e5).sort((a, b) => key(a).localeCompare(key(b)) || a.id - b.id),
-    workouts: [...manual, ...d.workouts.google.map(w => ({ ...w, types: isTraining(w) ? types[w.date] ?? [] : [] }))]
-      .sort((a, b) => b.date.localeCompare(a.date) || (b.start ?? 0) - (a.start ?? 0)),
     notes: [...d.notes].sort((a, b) => b.created - a.created),
-    backupDue: diffDays(d.backupDay ?? today, today) >= 14, google: d.google,
+    backupDue: diffDays(d.backupDay ?? today, today) >= 14,
   }
 }

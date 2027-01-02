@@ -1,7 +1,7 @@
 // Gör att sidan öppnas utan täckning. Hela versionen hämtas och kontrolleras innan den tas i bruk,
 // så att gamla och nya filer aldrig blandas. VERSION sätts av `npm run version`.
-const VERSION = '1b8f2817d1e3ca41'
-const FILES = ['./', 'app.js', 'chart.js', 'citat.js', 'fx.js', 'google.js', 'logic.js', 'model.js', 'store.js', 'style.css',
+const VERSION = 'fa7b5052eb1c4e4c'
+const FILES = ['./', 'app.js', 'citat.js', 'dom.js', 'fx.js', 'logic.js', 'model.js', 'store.js', 'style.css',
   'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'fonts/hanken-grotesk.woff2', 'fonts/patrick-hand.woff2']
 const PREFIX = 'dashboard-'
 
@@ -28,7 +28,6 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 
 self.addEventListener('fetch', e => {
   const { request } = e
-  // Google och GitHub går alltid direkt till nätet
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return
   e.respondWith((async () => {
     const cache = await caches.open(PREFIX + VERSION)

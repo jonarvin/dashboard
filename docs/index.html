@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Min dashboard</title>
-<meta http-equiv="content-security-policy" content="default-src 'self'; connect-src 'self' https://health.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="content-security-policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffe600" media="(prefers-color-scheme: light)">
@@ -20,7 +20,6 @@
     <nav aria-label="Sidor">
       
       <a href="#idag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>I dag</a>
-      <a href="#traning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Träning</a>
       <a href="#vanor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z"/></svg>Vanor</a>
       <a href="#citat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16M5 4h14M7 4v3h10V4M8 7v11M12 7v11M16 7v11M6 18h12v3H6z"/></svg>Citat</a>
       <a href="#block"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12v15H6zM9 3v4M12 3v4M15 3v4M9 12h6M9 16h4"/></svg><span class="wide-only">Anteckningar</span><span class="narrow-only">Block</span></a>
@@ -53,11 +52,6 @@
         <div id="habits-today"></div>
         <p id="backup-due" class="muted" hidden>Två veckor utan säkerhetskopia. <a href="#installningar">Spara en</a> så att historiken inte går förlorad.</p>
       </div>
-    </section>
-
-    <section id="sida-traning">
-      <div id="views" class="segment" role="group" aria-label="Visa" hidden><button data-view="gym">Träning</button><button data-view="health">Hälsa</button></div>
-      <div id="training"></div>
     </section>
 
     <section id="sida-vanor">
@@ -103,24 +97,6 @@
         <details><summary>Läs in en kopia</summary>
           <p>Ersätter allt som finns på den här enheten.</p>
           <label>Säkerhetskopia <input id="restore" type="file" accept=".json,application/json"></label>
-        </details>
-      </div>
-      <div class="panel">
-        <h2>Google Health</h2>
-        <p id="google-status" class="status"></p>
-        <div class="buttons">
-          <button id="google-sync" class="primary" hidden>Synka Fitbit</button>
-          <button id="google-off" hidden>Koppla från</button>
-        </div>
-        <details id="google-setup">
-          <summary>Klient-id</summary>
-          <p>Skapas en gång i Google Cloud. README beskriver stegen. Ange de här adresserna där:</p>
-          <p>JavaScript-ursprung<br><code id="google-origin"></code></p>
-          <p>Redirect-URI<br><code id="google-redirect"></code></p>
-          <form id="google-form">
-            <label>Klient-id <input id="google-id" required autocomplete="off" placeholder="….apps.googleusercontent.com"></label>
-            <button class="primary">Spara och anslut</button>
-          </form>
         </details>
       </div>
     </section>
@@ -195,6 +171,5 @@
 </dialog>
 
 <div id="toast" role="status" hidden><span></span><button hidden></button></div>
-<div id="tip" aria-hidden="true" hidden></div>
 </body>
 </html>
